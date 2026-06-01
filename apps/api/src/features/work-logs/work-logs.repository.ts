@@ -18,6 +18,95 @@ export class WorkLogsRepository {
     return this.db.query.workLogEntries.findFirst({ where: eq(workLogEntries.id, id) });
   }
 
+  async createEntryAndIncrementRevision(input: {
+    workDate: string;
+    workTypeId: string;
+    volume: string;
+    unit: string;
+    executorFullName: string;
+    notes: string | null;
+    createdByUserId: string;
+  }) {
+    return this.db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(workLogEntries)
+        .values({
+          workDate: input.workDate,
+          workTypeId: input.workTypeId,
+          volume: input.volume,
+          unit: input.unit,
+          executorFullName: input.executorFullName,
+          notes: input.notes,
+          createdByUserId: input.createdByUserId,
+        })
+        .returning();
+
+      await tx
+        .update(journalState)
+        .set({ revision: sql`${journalState.revision} + 1`, updatedAt: sql`now()` })
+        .where(eq(journalState.scope, 'work_logs'));
+
+      return created;
+    });
+  }
+
+  async updateEntryWithVersionAndIncrementRevision(input: {
+    id: string;
+    version: number;
+    updatedByUserId: string;
+    workDate?: string;
+    workTypeId?: string;
+    volume?: string;
+    unit?: string;
+    executorFullName?: string;
+    notes?: string | null;
+  }) {
+    return this.db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(workLogEntries)
+        .set({
+          workDate: input.workDate,
+          workTypeId: input.workTypeId,
+          volume: input.volume,
+          unit: input.unit,
+          executorFullName: input.executorFullName,
+          notes: input.notes,
+          version: sql`${workLogEntries.version} + 1`,
+          updatedByUserId: input.updatedByUserId,
+          updatedAt: sql`now()`,
+        })
+        .where(and(eq(workLogEntries.id, input.id), eq(workLogEntries.version, input.version)))
+        .returning();
+
+      if (!updated) {
+        return null;
+      }
+
+      await tx
+        .update(journalState)
+        .set({ revision: sql`${journalState.revision} + 1`, updatedAt: sql`now()` })
+        .where(eq(journalState.scope, 'work_logs'));
+
+      return updated;
+    });
+  }
+
+  async deleteEntryAndIncrementRevision(id: string) {
+    return this.db.transaction(async (tx) => {
+      const [deleted] = await tx.delete(workLogEntries).where(eq(workLogEntries.id, id)).returning();
+      if (!deleted) {
+        return null;
+      }
+
+      await tx
+        .update(journalState)
+        .set({ revision: sql`${journalState.revision} + 1`, updatedAt: sql`now()` })
+        .where(eq(journalState.scope, 'work_logs'));
+
+      return { id: deleted.id };
+    });
+  }
+
   async list(input: {
     page: number;
     pageSize: number;

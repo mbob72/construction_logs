@@ -1,7 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, eq, sql } from 'drizzle-orm';
 import { throwAppError } from '../../common/errors/app-error';
-import { demoUsers, journalState, workLogEntries, workTypes } from '../../database/schema';
 import { WorkLogsRepository } from './work-logs.repository';
 import { WorkTypesService } from '../work-types/work-types.service';
 
@@ -64,27 +62,14 @@ export class WorkLogsService {
     currentUserId: string;
   }) {
     const workType = await this.workTypesService.requireAvailable(input.workTypeId);
-
-    return this.repository.withTransaction(async (tx) => {
-      const [created] = await tx
-        .insert(workLogEntries)
-        .values({
-          workDate: input.workDate,
-          workTypeId: input.workTypeId,
-          volume: String(input.volume),
-          unit: input.unit?.trim() || workType.defaultUnit,
-          executorFullName: input.executorFullName.trim(),
-          notes: input.notes ?? null,
-          createdByUserId: input.currentUserId,
-        })
-        .returning();
-
-      await tx
-        .update(journalState)
-        .set({ revision: sql`${journalState.revision} + 1`, updatedAt: sql`now()` })
-        .where(eq(journalState.scope, 'work_logs'));
-
-      return created;
+    return this.repository.createEntryAndIncrementRevision({
+      workDate: input.workDate,
+      workTypeId: input.workTypeId,
+      volume: String(input.volume),
+      unit: input.unit?.trim() || workType.defaultUnit,
+      executorFullName: input.executorFullName.trim(),
+      notes: input.notes ?? null,
+      createdByUserId: input.currentUserId,
     });
   }
 
@@ -108,54 +93,37 @@ export class WorkLogsService {
       await this.workTypesService.requireAvailable(input.workTypeId);
     }
 
-    return this.repository.withTransaction(async (tx) => {
-      const [updated] = await tx
-        .update(workLogEntries)
-        .set({
-          workDate: input.workDate,
-          workTypeId: input.workTypeId,
-          volume: input.volume !== undefined ? String(input.volume) : undefined,
-          unit: input.unit?.trim(),
-          executorFullName: input.executorFullName?.trim(),
-          notes: input.notes,
-          version: sql`${workLogEntries.version} + 1`,
-          updatedByUserId: input.currentUserId,
-          updatedAt: sql`now()`,
-        })
-        .where(and(eq(workLogEntries.id, input.id), eq(workLogEntries.version, input.version)))
-        .returning();
-
-      if (!updated) {
-        const serverRecord = await this.repository.findById(input.id);
-        throwAppError({
-          code: 'VERSION_CONFLICT',
-          message: 'The record was changed by another user',
-          trpcCode: 'CONFLICT',
-          data: { serverRecord },
-        });
-      }
-
-      await tx
-        .update(journalState)
-        .set({ revision: sql`${journalState.revision} + 1`, updatedAt: sql`now()` })
-        .where(eq(journalState.scope, 'work_logs'));
-
-      return updated;
+    const updated = await this.repository.updateEntryWithVersionAndIncrementRevision({
+      id: input.id,
+      version: input.version,
+      updatedByUserId: input.currentUserId,
+      workDate: input.workDate,
+      workTypeId: input.workTypeId,
+      volume: input.volume !== undefined ? String(input.volume) : undefined,
+      unit: input.unit?.trim(),
+      executorFullName: input.executorFullName?.trim(),
+      notes: input.notes,
     });
+
+    if (!updated) {
+      const serverRecord = await this.repository.findById(input.id);
+      throwAppError({
+        code: 'VERSION_CONFLICT',
+        message: 'The record was changed by another user',
+        trpcCode: 'CONFLICT',
+        data: { serverRecord },
+      });
+    }
+
+    return updated;
   }
 
   async delete(id: string) {
-    return this.repository.withTransaction(async (tx) => {
-      const [deleted] = await tx.delete(workLogEntries).where(eq(workLogEntries.id, id)).returning();
-      if (!deleted) {
-        throwAppError({ code: 'WORK_LOG_NOT_FOUND', message: 'Work log entry was not found', trpcCode: 'NOT_FOUND' });
-      }
-      await tx
-        .update(journalState)
-        .set({ revision: sql`${journalState.revision} + 1`, updatedAt: sql`now()` })
-        .where(eq(journalState.scope, 'work_logs'));
-      return { id: deleted.id };
-    });
+    const deleted = await this.repository.deleteEntryAndIncrementRevision(id);
+    if (!deleted) {
+      throwAppError({ code: 'WORK_LOG_NOT_FOUND', message: 'Work log entry was not found', trpcCode: 'NOT_FOUND' });
+    }
+    return deleted;
   }
 
   async status(knownRevision: string | number) {

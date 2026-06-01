@@ -18,27 +18,47 @@ Backend-first реализация тестового задания «Журн�
 - Drizzle: type-safe ORM и прозрачный SQL-подход.
 - tRPC: type-safe API и переиспользование типов на frontend.
 - Zod: runtime-валидация + TS inference.
-- Optimistic concurrency (`version`): простое и надежное разрешение редких конфликтов редактирования.
+- Optimistic concurrency (`version`): простой и надежный способ обработки редких конфликтов редактирования.
 
 ## Project structure
-- `apps/api/src/features/*` — feature-slice модули backend.
-- `apps/api/src/trpc` — transport и роутинг tRPC.
+- `apps/api/src/features/*` — feature-slice backend.
+- `apps/api/src/trpc` — transport/роутинг tRPC.
 - `apps/api/src/database` — schema, провайдер, seed.
 - `drizzle/*` — SQL миграции.
 - `apps/api/src/index.ts` — type-only экспорт `AppRouter` для будущего frontend.
 
-## Run (local)
-1. `cp .env.example .env`
-2. `pnpm install`
-3. `docker-compose up -d postgres`
-4. `pnpm db:migrate`
-5. `pnpm db:seed`
-6. `pnpm serve:api`
+## Main run scenario (submission)
+Локальный PostgreSQL не нужен.
 
-tRPC endpoint: `http://localhost:3000/trpc`
+```bash
+docker-compose up --build
+```
 
-## Run (single command)
-- `docker-compose up --build`
+Что происходит:
+- поднимается контейнер `postgres`;
+- поднимается контейнер `api`;
+- внутри `api` применяются миграции и запускается seed;
+- запускается backend;
+- tRPC доступен на `http://localhost:3000/trpc`.
+
+Важно: внутри Docker backend подключается к БД по host `postgres` (имя сервиса), а не `localhost`.
+
+## Additional dev scenario
+Если хочешь запускать API локально (вне контейнера):
+
+```bash
+docker-compose up -d postgres
+pnpm install
+pnpm db:migrate
+pnpm db:seed
+pnpm serve:api
+```
+
+Для этого сценария `DATABASE_URL` обычно:
+
+```env
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/worklog
+```
 
 ## Commands
 - `pnpm serve:api`
@@ -51,46 +71,41 @@ tRPC endpoint: `http://localhost:3000/trpc`
 - `pnpm db:seed`
 
 ## Demo-session
-- Заголовок: `x-demo-user-id: <uuid>`
-- Public procedure: `demoUsers.list`
-- Все business procedures требуют пользователя.
-- Ошибки: `DEMO_USER_REQUIRED`, `DEMO_USER_NOT_FOUND`, `DEMO_USER_INACTIVE`.
+- Заголовок для protected процедур:
+  - `x-demo-user-id: <uuid>`
+- Public procedure:
+  - `demoUsers.list`
+- Demo users создаются seed-скриптом.
 
 ## tRPC API
 - `demoUsers.list`
 - `workTypes.list`
 - `workTypes.create`
 - `workTypes.update`
-- `workTypes.disable` (soft disable)
+- `workTypes.disable`
 - `workLogs.list`
 - `workLogs.getById`
 - `workLogs.create`
-- `workLogs.update` (optimistic concurrency)
-- `workLogs.delete` (hard delete)
+- `workLogs.update`
+- `workLogs.delete`
 - `workLogs.status`
 
 ## DB schema
 - `demo_users`
 - `work_types` (case-insensitive uniqueness через `lower(name)`)
-- `work_log_entries` (`volume` numeric, `version` for OCC)
+- `work_log_entries` (`volume` numeric, `version` для OCC)
 - `journal_state` (`scope=work_logs`, revision dirty-check)
 
 ## Concurrent editing
 Используется optimistic concurrency control.
 - Каждая запись имеет `version`.
 - Frontend отправляет `version` при update.
-- Backend обновляет только при `id + version` совпадении.
-- При конфликте возвращается `VERSION_CONFLICT` и серверная запись.
-
-Почему не pessimistic lock:
-- HTTP-редактирование не держит долгую DB-транзакцию;
-- PostgreSQL row locks живут только внутри транзакции;
-- app-level locks требуют TTL/heartbeat/force-unlock;
-- для этого сценария оптимистичный подход проще и устойчивее.
+- Backend обновляет запись только при совпадении `id + version`.
+- При конфликте backend возвращает `VERSION_CONFLICT` (tRPC `CONFLICT`) и серверную запись.
 
 ## Dirty-check
 - После `workLogs.list` frontend хранит `revision`.
-- `workLogs.status({ knownRevision })` возвращает:
+- `workLogs.status({ knownRevision })`:
   - `dirty: false`, если ревизия не изменилась;
   - `dirty: true`, если `currentRevision > knownRevision`.
 
@@ -100,9 +115,11 @@ import type { AppRouter } from '@worklog/api';
 ```
 
 ## Tests
-Запуск:
-- `pnpm test:api`
-- или `pnpm nx test api`
+```bash
+pnpm test:api
+# или
+pnpm nx test api
+```
 
 Покрыты сервисы:
 - `WorkLogsService`

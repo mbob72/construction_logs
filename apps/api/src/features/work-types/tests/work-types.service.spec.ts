@@ -25,7 +25,10 @@ describe('WorkTypesService', () => {
 
   it('throws on duplicate name', async () => {
     repository.findByNameInsensitive.mockResolvedValue({ id: 'dup' });
-    await expect(service.create({ name: 'A', defaultUnit: 'm2' })).rejects.toMatchObject({ code: 'DUPLICATE_WORK_TYPE' });
+    await expect(service.create({ name: 'A', defaultUnit: 'm2' })).rejects.toMatchObject({
+      code: 'CONFLICT',
+      cause: { code: 'DUPLICATE_WORK_TYPE' },
+    });
   });
 
   it('soft-disables work type', async () => {

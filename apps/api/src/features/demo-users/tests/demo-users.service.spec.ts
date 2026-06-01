@@ -22,11 +22,17 @@ describe('DemoUsersService', () => {
 
   it('throws when user not found', async () => {
     repository.findById.mockResolvedValue(undefined);
-    await expect(service.requireActiveById('u1')).rejects.toMatchObject({ code: 'DEMO_USER_NOT_FOUND' });
+    await expect(service.requireActiveById('u1')).rejects.toMatchObject({
+      code: 'UNAUTHORIZED',
+      cause: { code: 'DEMO_USER_NOT_FOUND' },
+    });
   });
 
   it('throws when user inactive', async () => {
     repository.findById.mockResolvedValue({ id: 'u1', isActive: false });
-    await expect(service.requireActiveById('u1')).rejects.toMatchObject({ code: 'DEMO_USER_INACTIVE' });
+    await expect(service.requireActiveById('u1')).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+      cause: { code: 'DEMO_USER_INACTIVE' },
+    });
   });
 });

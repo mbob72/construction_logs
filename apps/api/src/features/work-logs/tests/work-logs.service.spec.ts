@@ -5,7 +5,9 @@ describe('WorkLogsService', () => {
     list: jest.fn(),
     getJournalRevision: jest.fn(),
     findById: jest.fn(),
-    withTransaction: jest.fn(),
+    createEntryAndIncrementRevision: jest.fn(),
+    updateEntryWithVersionAndIncrementRevision: jest.fn(),
+    deleteEntryAndIncrementRevision: jest.fn(),
   };
 
   const workTypesService = {
@@ -16,13 +18,9 @@ describe('WorkLogsService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    repository.withTransaction.mockImplementation(async (fn: any) =>
-      fn({
-        insert: () => ({ values: () => ({ returning: async () => [{ id: 'created', volume: '1.000' }] }) }),
-        update: () => ({ set: () => ({ where: async () => undefined }) }),
-        delete: () => ({ where: () => ({ returning: async () => [{ id: 'deleted' }] }) }),
-      }),
-    );
+    repository.createEntryAndIncrementRevision.mockResolvedValue({ id: 'created', volume: '1.000' });
+    repository.updateEntryWithVersionAndIncrementRevision.mockResolvedValue({ id: '1', version: 2 });
+    repository.deleteEntryAndIncrementRevision.mockResolvedValue({ id: 'deleted' });
   });
 
   it('creates work log successfully', async () => {
@@ -60,6 +58,9 @@ describe('WorkLogsService', () => {
         currentUserId: 'u42',
       }),
     ).resolves.toBeDefined();
+    expect(repository.createEntryAndIncrementRevision).toHaveBeenCalledWith(
+      expect.objectContaining({ createdByUserId: 'u42' }),
+    );
   });
 
   it('throws if work type not found', async () => {
@@ -91,52 +92,37 @@ describe('WorkLogsService', () => {
   it('updates successfully with valid version', async () => {
     repository.findById.mockResolvedValue({ id: '1', version: 1 });
     workTypesService.requireAvailable.mockResolvedValue({ id: 'w1' });
-    repository.withTransaction.mockImplementation(async (fn: any) =>
-      fn({
-        update: () => ({
-          set: () => ({
-            where: () => ({ returning: async () => [{ id: '1', version: 2 }] }),
-          }),
-        }),
-      }),
-    );
     await expect(service.update({ id: '1', version: 1, currentUserId: 'u1' })).resolves.toMatchObject({ id: '1' });
   });
 
   it('update keeps updatedByUserId from current user', async () => {
     repository.findById.mockResolvedValue({ id: '1', version: 1 });
-    repository.withTransaction.mockImplementation(async (fn: any) =>
-      fn({
-        update: () => ({
-          set: () => ({
-            where: () => ({ returning: async () => [{ id: '1', updatedByUserId: 'u2' }] }),
-          }),
-        }),
-      }),
-    );
     await service.update({ id: '1', version: 1, currentUserId: 'u2' });
-    expect(repository.findById).toHaveBeenCalledWith('1');
+    expect(repository.updateEntryWithVersionAndIncrementRevision).toHaveBeenCalledWith(
+      expect.objectContaining({ updatedByUserId: 'u2' }),
+    );
   });
 
   it('throws VERSION_CONFLICT on version mismatch', async () => {
     repository.findById.mockResolvedValue({ id: '1', version: 1 });
-    repository.withTransaction.mockImplementation(async (fn: any) =>
-      fn({
-        update: () => ({
-          set: () => ({ where: () => ({ returning: async () => [] }) }),
-        }),
-      }),
-    );
-    await expect(service.update({ id: '1', version: 99, currentUserId: 'u1' })).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+    repository.updateEntryWithVersionAndIncrementRevision.mockResolvedValue(null);
+    await expect(service.update({ id: '1', version: 99, currentUserId: 'u1' })).rejects.toMatchObject({
+      code: 'CONFLICT',
+      cause: { code: 'VERSION_CONFLICT' },
+    });
   });
 
   it('throws not found when updating missing record', async () => {
     repository.findById.mockResolvedValue(undefined);
-    await expect(service.update({ id: 'missing', version: 1, currentUserId: 'u1' })).rejects.toMatchObject({ code: 'WORK_LOG_NOT_FOUND' });
+    await expect(service.update({ id: 'missing', version: 1, currentUserId: 'u1' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+      cause: { code: 'WORK_LOG_NOT_FOUND' },
+    });
   });
 
   it('deletes successfully', async () => {
     await expect(service.delete('1')).resolves.toMatchObject({ id: 'deleted' });
+    expect(repository.deleteEntryAndIncrementRevision).toHaveBeenCalledWith('1');
   });
 
   it('dirty false when revisions equal', async () => {
