@@ -29,7 +29,7 @@ services:
       PORT: 3000
     ports:
       - '3000:3000'
-    command: sh -c "pnpm db:migrate && pnpm db:seed && pnpm serve:api"
+    command: sh -c "pnpm db:migrate && pnpm db:seed && pnpm start:api"
 
 volumes:
   pgdata:

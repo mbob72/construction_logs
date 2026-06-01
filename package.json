@@ -2,9 +2,11 @@
   "name": "construction-journal",
   "version": "0.0.1",
   "private": true,
+  "packageManager": "pnpm@10.24.0",
   "scripts": {
     "nx": "nx",
     "serve:api": "nx serve api",
+    "start:api": "ts-node --transpile-only -P apps/api/tsconfig.app.json apps/api/src/main.ts",
     "build:api": "nx build api",
     "test:api": "nx test api",
     "lint:api": "nx lint api",

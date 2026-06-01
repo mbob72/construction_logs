@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, eq, ilike, sql } from 'drizzle-orm';
+import { eq, ilike, sql } from 'drizzle-orm';
 import { DbClient, InjectDb } from '../../database/database.provider';
 import { workTypes } from '../../database/schema';
 
