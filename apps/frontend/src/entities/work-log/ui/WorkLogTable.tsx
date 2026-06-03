@@ -1,14 +1,43 @@
-import { Badge, Group, Text } from '@mantine/core';
-import { useMemo } from 'react';
-import { AgGridReact } from 'ag-grid-react';
-import { AllCommunityModule, ColDef, ICellRendererParams } from 'ag-grid-community';
+import { Badge, Button, Group, Stack, Text } from '@mantine/core';
+import { MouseEvent, PointerEvent, useMemo, useRef, useState } from 'react';
+import { AgGridReact, CustomFilterProps, useGridFilter } from 'ag-grid-react';
+import {
+  AllCommunityModule,
+  ColDef,
+  DateFilterModel,
+  FilterChangedEvent,
+  GridState,
+  ICellRendererParams,
+  SortChangedEvent,
+} from 'ag-grid-community';
 import { useDispatch } from 'react-redux';
 import { setSelectedRowIds } from '../model/workLogSlice';
-import { WorkLogEntry } from '../model/types';
+import { WorkLogEntry, WorkLogFilters, WorkLogSort } from '../model/types';
 import { NumberIndicator } from '../../../shared/ui/NumberIndicator';
 
 const TWO_LINE_ROW_HEIGHT = 64;
+const WORK_DATE_FIELD = 'workDate';
 const centeredCellStyle = { alignItems: 'center', display: 'flex' };
+const weekDayNames = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+const monthNames = [
+  'Январь',
+  'Февраль',
+  'Март',
+  'Апрель',
+  'Май',
+  'Июнь',
+  'Июль',
+  'Август',
+  'Сентябрь',
+  'Октябрь',
+  'Ноябрь',
+  'Декабрь',
+];
+
+type WorkDateFilterModel = DateFilterModel & {
+  filterType: 'date';
+  type: 'equals' | 'inRange';
+};
 
 function QuantityCell({ data }: ICellRendererParams<WorkLogEntry>) {
   if (!data) return null;
@@ -67,10 +96,284 @@ function AuditTimestampCell({ data }: ICellRendererParams<WorkLogEntry>) {
   );
 }
 
-export function WorkLogTable({ items }: { items: WorkLogEntry[] }) {
+function getDateOnly(value?: string | null) {
+  return value ? value.slice(0, 10) : undefined;
+}
+
+function getDateFilterBounds(model: WorkDateFilterModel | null | undefined): Pick<WorkLogFilters, 'dateFrom' | 'dateTo'> {
+  if (!model) return {};
+
+  if (model.type === 'inRange') {
+    return { dateFrom: getDateOnly(model.dateFrom), dateTo: getDateOnly(model.dateTo) };
+  }
+
+  if (model.type === 'equals') {
+    const date = getDateOnly(model.dateFrom);
+    return { dateFrom: date, dateTo: date };
+  }
+
+  return {};
+}
+
+function getDateSort(sort: 'asc' | 'desc' | null | undefined): WorkLogSort {
+  return sort === 'asc' ? 'workDate.asc' : 'workDate.desc';
+}
+
+function normalizeSort(sort?: WorkLogSort) {
+  return sort ?? 'workDate.desc';
+}
+
+function formatDate(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+
+  return `${year}-${month}-${day}`;
+}
+
+function parseDate(value?: string | null) {
+  if (!value) return null;
+
+  const [year, month, day] = value.slice(0, 10).split('-').map(Number);
+  if (!year || !month || !day) return null;
+
+  return new Date(year, month - 1, day);
+}
+
+function getDateModelValue(value?: string | null) {
+  return value ? `${value.slice(0, 10)} 00:00:00` : null;
+}
+
+function getMonthDays(month: Date) {
+  const year = month.getFullYear();
+  const monthIndex = month.getMonth();
+  const firstDate = new Date(year, monthIndex, 1);
+  const startOffset = (firstDate.getDay() + 6) % 7;
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+
+  return [
+    ...Array.from({ length: startOffset }, () => null),
+    ...Array.from({ length: daysInMonth }, (_, index) => new Date(year, monthIndex, index + 1)),
+  ];
+}
+
+function getInitialGridState(filters: WorkLogFilters): GridState {
+  const filterModel: Record<string, WorkDateFilterModel> = {};
+
+  if (filters.dateFrom && filters.dateTo && filters.dateFrom === filters.dateTo) {
+    filterModel[WORK_DATE_FIELD] = {
+      dateFrom: getDateModelValue(filters.dateFrom),
+      dateTo: null,
+      filterType: 'date',
+      type: 'equals',
+    };
+  } else if (filters.dateFrom || filters.dateTo) {
+    filterModel[WORK_DATE_FIELD] = {
+      dateFrom: getDateModelValue(filters.dateFrom),
+      dateTo: getDateModelValue(filters.dateTo),
+      filterType: 'date',
+      type: 'inRange',
+    };
+  }
+
+  return {
+    filter: { filterModel },
+    sort: {
+      sortModel: [{ colId: WORK_DATE_FIELD, sort: filters.sort === 'workDate.asc' ? 'asc' : 'desc' }],
+    },
+  };
+}
+
+function isSameFilters(left: WorkLogFilters, right: WorkLogFilters) {
+  return (
+    left.dateFrom === right.dateFrom &&
+    left.dateTo === right.dateTo &&
+    normalizeSort(left.sort) === normalizeSort(right.sort)
+  );
+}
+
+function WorkDateFilter({ model, onModelChange }: CustomFilterProps<WorkLogEntry, unknown, WorkDateFilterModel>) {
+  const hidePopupRef = useRef<(() => void) | undefined>(undefined);
+  const [mode, setMode] = useState<'equals' | 'inRange'>(model?.type ?? 'equals');
+  const [draftDateFrom, setDraftDateFrom] = useState(() => getDateOnly(model?.dateFrom));
+  const [draftDateTo, setDraftDateTo] = useState(() => getDateOnly(model?.dateTo));
+  const visibleDate = parseDate(draftDateFrom) ?? new Date();
+  const [visibleMonth, setVisibleMonth] = useState(() => new Date(visibleDate.getFullYear(), visibleDate.getMonth(), 1));
+
+  useGridFilter({
+    afterGuiAttached: (params) => {
+      hidePopupRef.current = params?.hidePopup;
+    },
+    doesFilterPass: ({ data }) => {
+      if (!model || !data?.workDate) return true;
+
+      if (model.type === 'equals') return data.workDate === getDateOnly(model.dateFrom);
+
+      const date = data.workDate;
+      const dateFrom = getDateOnly(model.dateFrom);
+      const dateTo = getDateOnly(model.dateTo);
+
+      return (!dateFrom || date >= dateFrom) && (!dateTo || date <= dateTo);
+    },
+  });
+
+  const setFilterMode = (nextMode: 'equals' | 'inRange') => {
+    setMode(nextMode);
+    if (nextMode === 'equals') setDraftDateTo(undefined);
+  };
+
+  const selectDate = (date: Date) => {
+    const selectedDate = formatDate(date);
+
+    if (mode === 'equals') {
+      setDraftDateFrom(selectedDate);
+      setDraftDateTo(undefined);
+      return;
+    }
+
+    if (!draftDateFrom || draftDateTo) {
+      setDraftDateFrom(selectedDate);
+      setDraftDateTo(undefined);
+      return;
+    }
+
+    const [dateFrom, dateTo] = selectedDate < draftDateFrom ? [selectedDate, draftDateFrom] : [draftDateFrom, selectedDate];
+    setDraftDateFrom(dateFrom);
+    setDraftDateTo(dateTo);
+  };
+
+  const applyFilter = () => {
+    if (!draftDateFrom && !draftDateTo) {
+      onModelChange(null);
+      return;
+    }
+
+    onModelChange({
+      dateFrom: getDateModelValue(draftDateFrom ?? draftDateTo),
+      dateTo: mode === 'inRange' ? getDateModelValue(draftDateTo) : null,
+      filterType: 'date',
+      type: mode,
+    });
+  };
+
+  const resetFilter = () => {
+    setDraftDateFrom(undefined);
+    setDraftDateTo(undefined);
+    onModelChange(null);
+  };
+
+  const stopGridPopupEvent = (event: MouseEvent | PointerEvent) => {
+    event.stopPropagation();
+  };
+
+  const days = getMonthDays(visibleMonth);
+
+  return (
+    <Stack
+      className="ag-custom-component-popup"
+      gap={8}
+      onClick={stopGridPopupEvent}
+      onMouseDown={stopGridPopupEvent}
+      onPointerDown={stopGridPopupEvent}
+      p={8}
+      style={{ width: 260 }}
+    >
+      <Group gap={4} grow>
+        <Button size="xs" variant={mode === 'equals' ? 'filled' : 'light'} onClick={() => setFilterMode('equals')}>
+          Дата
+        </Button>
+        <Button size="xs" variant={mode === 'inRange' ? 'filled' : 'light'} onClick={() => setFilterMode('inRange')}>
+          Период
+        </Button>
+      </Group>
+
+      <Group justify="space-between" wrap="nowrap">
+        <Button
+          aria-label="Предыдущий месяц"
+          size="compact-xs"
+          variant="subtle"
+          onClick={() => setVisibleMonth((date) => new Date(date.getFullYear(), date.getMonth() - 1, 1))}
+        >
+          ←
+        </Button>
+        <Text fw={600} size="sm">
+          {monthNames[visibleMonth.getMonth()]} {visibleMonth.getFullYear()}
+        </Text>
+        <Button
+          aria-label="Следующий месяц"
+          size="compact-xs"
+          variant="subtle"
+          onClick={() => setVisibleMonth((date) => new Date(date.getFullYear(), date.getMonth() + 1, 1))}
+        >
+          →
+        </Button>
+      </Group>
+
+      <div style={{ display: 'grid', gap: 4, gridTemplateColumns: 'repeat(7, 1fr)' }}>
+        {weekDayNames.map((dayName) => (
+          <Text c="dimmed" key={dayName} size="xs" ta="center">
+            {dayName}
+          </Text>
+        ))}
+        {days.map((date, index) => {
+          const dateValue = date ? formatDate(date) : '';
+          const isSelected = dateValue && (dateValue === draftDateFrom || dateValue === draftDateTo);
+          const isInRange = dateValue && draftDateFrom && draftDateTo && dateValue > draftDateFrom && dateValue < draftDateTo;
+
+          return date ? (
+            <Button
+              color={isSelected ? 'blue' : undefined}
+              key={dateValue}
+              size="compact-xs"
+              variant={isSelected ? 'filled' : isInRange ? 'light' : 'subtle'}
+              onClick={() => selectDate(date)}
+            >
+              {date.getDate()}
+            </Button>
+          ) : (
+            <div key={`empty-${index}`} />
+          );
+        })}
+      </div>
+
+      <Group justify="space-between">
+        <Button size="xs" variant="subtle" onClick={resetFilter}>
+          Сбросить
+        </Button>
+        <Text c="dimmed" size="xs">
+          {mode === 'equals' ? draftDateFrom : [draftDateFrom, draftDateTo].filter(Boolean).join(' - ')}
+        </Text>
+        <Button size="xs" onClick={applyFilter}>
+          Применить
+        </Button>
+        <Button size="xs" variant="light" onClick={() => hidePopupRef.current?.()}>
+          Закрыть
+        </Button>
+      </Group>
+    </Stack>
+  );
+}
+
+type WorkLogTableProps = {
+  filters: WorkLogFilters;
+  items: WorkLogEntry[];
+  onFiltersChange: (filters: WorkLogFilters) => void;
+};
+
+export function WorkLogTable({ filters, items, onFiltersChange }: WorkLogTableProps) {
   const dispatch = useDispatch();
+  const initialGridState = useMemo(() => getInitialGridState(filters), [filters]);
   const cols: ColDef[] = useMemo(() => [
-    { headerName: 'Дата', field: 'workDate', flex: 0.7, minWidth: 105 },
+    {
+      headerName: 'Дата',
+      field: WORK_DATE_FIELD,
+      filter: WorkDateFilter,
+      flex: 0.7,
+      minWidth: 105,
+      sort: filters.sort === 'workDate.asc' ? 'asc' : 'desc',
+      sortable: true,
+      sortingOrder: ['desc', 'asc'],
+    },
     { headerName: 'Тип работ', valueGetter: (p) => p.data?.workType?.name ?? '', cellRenderer: TwoLineCell, flex: 1.5, minWidth: 220 },
     { headerName: 'Количество', field: 'volume', cellRenderer: QuantityCell, flex: 0.7, minWidth: 180 },
     { headerName: 'Исполнитель', field: 'executorFullName' },
@@ -81,7 +384,20 @@ export function WorkLogTable({ items }: { items: WorkLogEntry[] }) {
       cellRenderer: AuditTimestampCell,
       minWidth: 230,
     },
-  ], []);
+  ], [filters.sort]);
+
+  const emitServerFilters = (event: FilterChangedEvent<WorkLogEntry> | SortChangedEvent<WorkLogEntry>) => {
+    const dateFilterModel = event.api.getFilterModel()[WORK_DATE_FIELD] as WorkDateFilterModel | null | undefined;
+    const sortState = event.api.getColumnState().find((column) => column.colId === WORK_DATE_FIELD)?.sort;
+    const nextFilters: WorkLogFilters = {
+      ...getDateFilterBounds(dateFilterModel),
+      sort: getDateSort(sortState),
+    };
+
+    if (!isSameFilters(filters, nextFilters)) {
+      onFiltersChange(nextFilters);
+    }
+  };
 
   return (
     <div style={{ height: 'clamp(360px, calc(100dvh - 220px), 720px)', position: 'relative', width: '100%' }}>
@@ -90,11 +406,15 @@ export function WorkLogTable({ items }: { items: WorkLogEntry[] }) {
           modules={[AllCommunityModule]}
           rowData={items}
           columnDefs={cols}
-          defaultColDef={{ cellStyle: centeredCellStyle, resizable: true, sortable: true, flex: 1, minWidth: 120 }}
+          defaultColDef={{ cellStyle: centeredCellStyle, filter: false, resizable: true, sortable: false, flex: 1, minWidth: 120 }}
           getRowId={(p) => p.data.id}
+          initialState={initialGridState}
+          overlayNoRowsTemplate="Записей пока нет"
           rowHeight={TWO_LINE_ROW_HEIGHT}
           rowSelection="multiple"
+          onFilterChanged={emitServerFilters}
           onSelectionChanged={(e) => dispatch(setSelectedRowIds(e.api.getSelectedRows().map((r) => r.id)))}
+          onSortChanged={emitServerFilters}
         />
       </div>
       <div

@@ -14,8 +14,7 @@ export const createWorkLogsRouter = (service: WorkLogsService) =>
             pageSize: z.number().int().positive().max(100).optional(),
             dateFrom: z.string().regex(dateYmd).optional(),
             dateTo: z.string().regex(dateYmd).optional(),
-            workTypeId: z.string().uuid().optional(),
-            sort: z.enum(['workDate.asc', 'workDate.desc', 'createdAt.asc', 'createdAt.desc']).optional(),
+            sort: z.enum(['workDate.asc', 'workDate.desc']).optional(),
           })
           .optional(),
       )

@@ -18,9 +18,23 @@ describe('WorkLogsService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    repository.list.mockResolvedValue({ items: [], total: 0 });
+    repository.getJournalRevision.mockResolvedValue('1');
     repository.createEntryAndIncrementRevision.mockResolvedValue({ id: 'created', volume: '1.000' });
     repository.updateEntryWithVersionAndIncrementRevision.mockResolvedValue({ id: '1', version: 2 });
     repository.deleteEntryAndIncrementRevision.mockResolvedValue({ id: 'deleted' });
+  });
+
+  it('lists with date filters and work date sorting', async () => {
+    await service.list({ page: 2, pageSize: 10, dateFrom: '2026-06-01', dateTo: '2026-06-03', sort: 'workDate.asc' });
+
+    expect(repository.list).toHaveBeenCalledWith({
+      page: 2,
+      pageSize: 10,
+      dateFrom: '2026-06-01',
+      dateTo: '2026-06-03',
+      sort: 'workDate.asc',
+    });
   });
 
   it('creates work log successfully', async () => {

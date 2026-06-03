@@ -11,7 +11,9 @@ export type WorkLogEntry = {
   updatedAt: string;
 };
 
-export type WorkLogFilters = { dateFrom?: string; dateTo?: string; workTypeId?: string };
+export type WorkLogSort = 'workDate.asc' | 'workDate.desc';
+
+export type WorkLogFilters = { dateFrom?: string; dateTo?: string; sort?: WorkLogSort };
 
 export type WorkLogState = {
   page: number;

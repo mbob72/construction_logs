@@ -15,8 +15,7 @@ export class WorkLogsService {
     pageSize?: number;
     dateFrom?: string;
     dateTo?: string;
-    workTypeId?: string;
-    sort?: 'workDate.asc' | 'workDate.desc' | 'createdAt.asc' | 'createdAt.desc';
+    sort?: 'workDate.asc' | 'workDate.desc';
   }) {
     const page = input.page ?? 1;
     const pageSize = Math.min(input.pageSize ?? 20, 100);

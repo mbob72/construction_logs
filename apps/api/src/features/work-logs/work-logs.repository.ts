@@ -112,23 +112,17 @@ export class WorkLogsRepository {
     pageSize: number;
     dateFrom?: string;
     dateTo?: string;
-    workTypeId?: string;
-    sort: 'workDate.asc' | 'workDate.desc' | 'createdAt.asc' | 'createdAt.desc';
+    sort: 'workDate.asc' | 'workDate.desc';
   }) {
     const where = and(
       input.dateFrom ? gte(workLogEntries.workDate, input.dateFrom) : undefined,
       input.dateTo ? lte(workLogEntries.workDate, input.dateTo) : undefined,
-      input.workTypeId ? eq(workLogEntries.workTypeId, input.workTypeId) : undefined,
     );
 
     const orderBy =
       input.sort === 'workDate.asc'
         ? [asc(workLogEntries.workDate), asc(workLogEntries.createdAt)]
-        : input.sort === 'createdAt.asc'
-          ? [asc(workLogEntries.createdAt)]
-          : input.sort === 'createdAt.desc'
-            ? [desc(workLogEntries.createdAt)]
-            : [desc(workLogEntries.workDate), desc(workLogEntries.createdAt)];
+        : [desc(workLogEntries.workDate), desc(workLogEntries.createdAt)];
 
     const [items, totalRows] = await Promise.all([
       this.db

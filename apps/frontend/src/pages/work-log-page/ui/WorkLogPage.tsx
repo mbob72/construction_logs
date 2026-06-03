@@ -1,8 +1,8 @@
-import { Alert, Button, Group, Loader, Pagination, Stack, Text } from '@mantine/core';
+import { Alert, Button, Group, Loader, Pagination, Stack } from '@mantine/core';
 import { useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { RootState } from '../../../app/store/rootReducer';
-import { resetToFirstPage, setPage } from '../../../entities/work-log/model/workLogSlice';
+import { resetToFirstPage, setFilters, setPage } from '../../../entities/work-log/model/workLogSlice';
 import { WorkLogTable } from '../../../entities/work-log/ui/WorkLogTable';
 import { RefreshWorkLogButton } from '../../../features/refresh-work-log/ui/RefreshWorkLogButton';
 import { WorkLogEntryForm } from '../../../features/edit-work-log-entry/ui/WorkLogEntryForm';
@@ -47,7 +47,7 @@ export function WorkLogPage() {
   const isDirty = statusQuery.data?.dirty ?? false;
 
   if (!selectedUserId) return <Alert title="Пользователь обязателен">Выберите пользователя, чтобы начать работу.</Alert>;
-  if (workLogsQuery.isLoading) return <Loader />;
+  if (workLogsQuery.isLoading && !workLogsQuery.data) return <Loader />;
 
   return (
     <Stack gap="md">
@@ -56,7 +56,11 @@ export function WorkLogPage() {
         <Button onClick={() => setFormOpened(true)}>Новая запись</Button>
       </Group>
       {error ? <Alert color="red">{getErrorMessage(error)}</Alert> : null}
-      {workLogItems.length === 0 ? <Text>Записей пока нет</Text> : <WorkLogTable items={workLogItems} />}
+      <WorkLogTable
+        filters={state.filters}
+        items={workLogItems}
+        onFiltersChange={(filters) => dispatch(setFilters(filters))}
+      />
       <Group justify="center" style={{ marginTop: -12, position: 'relative', zIndex: 2 }}>
         <Pagination total={pageCount} value={state.page} onChange={(p) => dispatch(setPage(p))} />
       </Group>
