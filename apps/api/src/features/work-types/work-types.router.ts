@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { protectedProcedure, router } from '../../trpc/trpc.procedures';
 import { WorkTypesService } from './work-types.service';
 
+const MAX_WORK_TYPE_NAME_LENGTH = 50;
+
 export const createWorkTypesRouter = (service: WorkTypesService) =>
   router({
     list: protectedProcedure
@@ -13,7 +15,7 @@ export const createWorkTypesRouter = (service: WorkTypesService) =>
     create: protectedProcedure
       .input(
         z.object({
-          name: z.string().trim().min(1).max(255),
+          name: z.string().trim().min(1).max(MAX_WORK_TYPE_NAME_LENGTH),
           defaultUnit: z.string().trim().min(1).max(32),
         }),
       )
@@ -22,7 +24,7 @@ export const createWorkTypesRouter = (service: WorkTypesService) =>
       .input(
         z.object({
           id: z.string().uuid(),
-          name: z.string().trim().min(1).max(255).optional(),
+          name: z.string().trim().min(1).max(MAX_WORK_TYPE_NAME_LENGTH).optional(),
           defaultUnit: z.string().trim().min(1).max(32).optional(),
           isActive: z.boolean().optional(),
         }),

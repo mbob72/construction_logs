@@ -4,7 +4,7 @@ import { WorkTypeSelect } from './WorkTypeSelect';
 import { renderWithStore } from '../../../tests/test-utils';
 import { appApi } from '../../../shared/api/appApi';
 
-const workTypes = [{ id: '1', name: 'Earthworks', defaultUnit: 'm3', isActive: true }];
+const workTypes = [{ id: '1', name: 'Земляные работы', defaultUnit: 'м3', isActive: true }];
 
 describe('WorkTypeSelect', () => {
   it('shows add button without exact match', async () => {
@@ -16,8 +16,8 @@ describe('WorkTypeSelect', () => {
         store.dispatch(appApi.util.upsertQueryData('workTypesList', undefined, workTypes));
       },
     );
-    await user.type(getByRole('combobox'), 'Concrete');
-    expect(await findByText('Add "Concrete" to list')).toBeInTheDocument();
+    await user.type(getByRole('combobox'), 'Бетон');
+    expect(await findByText('Добавить «Бетон» в список')).toBeInTheDocument();
   });
 
   it('hides add button with exact match', async () => {
@@ -29,7 +29,21 @@ describe('WorkTypeSelect', () => {
         store.dispatch(appApi.util.upsertQueryData('workTypesList', undefined, workTypes));
       },
     );
-    await user.type(getByRole('combobox'), 'earthworks');
-    expect(queryByText('Add "earthworks" to list')).toBeNull();
+    await user.type(getByRole('combobox'), 'земляные работы');
+    expect(queryByText('Добавить «земляные работы» в список')).toBeNull();
+  });
+
+  it('blocks create with name longer than 50 chars', async () => {
+    const user = userEvent.setup();
+    const onCreate = vi.fn();
+    const { getByRole, getByText } = renderWithStore(
+      <WorkTypeSelect value={null} onChange={vi.fn()} onCreate={onCreate} />,
+    );
+
+    await user.type(getByRole('combobox'), 'А'.repeat(51));
+
+    expect(getByText('Название типа работ не должно превышать 50 символов')).toBeInTheDocument();
+    expect(getByRole('button', { name: /Добавить/ })).toBeDisabled();
+    expect(onCreate).not.toHaveBeenCalled();
   });
 });

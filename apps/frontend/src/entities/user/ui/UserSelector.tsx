@@ -10,11 +10,11 @@ export function UserSelector() {
 
   return (
     <Select
-      placeholder="Select user"
+      placeholder="Выберите пользователя"
       data={users.map((u) => ({ value: u.id, label: u.name }))}
       value={selectedUserId}
       onChange={(value) => dispatch(selectUser(value))}
-      aria-label="User selector"
+      aria-label="Выбор пользователя"
       disabled={users.length === 0}
       clearable
     />

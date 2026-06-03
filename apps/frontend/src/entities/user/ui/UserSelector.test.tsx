@@ -5,6 +5,6 @@ import { renderWithStore } from '../../../tests/test-utils';
 describe('UserSelector', () => {
   it('shows selector', () => {
     const { getAllByLabelText } = renderWithStore(<UserSelector />);
-    expect(getAllByLabelText('User selector')[0]).toBeInTheDocument();
+    expect(getAllByLabelText('Выбор пользователя')[0]).toBeInTheDocument();
   });
 });

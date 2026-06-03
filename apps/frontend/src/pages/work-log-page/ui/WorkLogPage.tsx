@@ -9,7 +9,7 @@ import { WorkLogEntryForm } from '../../../features/edit-work-log-entry/ui/WorkL
 import { useWorkLogsListQuery, useWorkLogsStatusQuery, useWorkTypesListQuery } from '../../../shared/api/appApi';
 
 function getErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Request failed';
+  return error instanceof Error ? error.message : 'Ошибка запроса';
 }
 
 export function WorkLogPage() {
@@ -46,21 +46,20 @@ export function WorkLogPage() {
   const error = workLogsQuery.error ?? workTypesQuery.error ?? statusQuery.error;
   const isDirty = statusQuery.data?.dirty ?? false;
 
-  if (!selectedUserId) return <Alert title="User required">Select user to start working.</Alert>;
+  if (!selectedUserId) return <Alert title="Пользователь обязателен">Выберите пользователя, чтобы начать работу.</Alert>;
   if (workLogsQuery.isLoading) return <Loader />;
 
   return (
-    <Stack>
+    <Stack gap="md">
       <Group justify="space-between">
-        <Group>
-          <RefreshWorkLogButton isDirty={isDirty} onRefresh={reload} />
-          <Button variant="default" onClick={reload}>Refresh now</Button>
-        </Group>
-        <Button onClick={() => setFormOpened(true)}>New entry</Button>
+        <RefreshWorkLogButton isDirty={isDirty} onRefresh={reload} />
+        <Button onClick={() => setFormOpened(true)}>Новая запись</Button>
       </Group>
       {error ? <Alert color="red">{getErrorMessage(error)}</Alert> : null}
-      {workLogItems.length === 0 ? <Text>No entries yet</Text> : <WorkLogTable items={workLogItems} />}
-      <Pagination total={pageCount} value={state.page} onChange={(p) => dispatch(setPage(p))} />
+      {workLogItems.length === 0 ? <Text>Записей пока нет</Text> : <WorkLogTable items={workLogItems} />}
+      <Group justify="center" style={{ marginTop: -12, position: 'relative', zIndex: 2 }}>
+        <Pagination total={pageCount} value={state.page} onChange={(p) => dispatch(setPage(p))} />
+      </Group>
       <WorkLogEntryForm
         opened={formOpened}
         onClose={() => setFormOpened(false)}

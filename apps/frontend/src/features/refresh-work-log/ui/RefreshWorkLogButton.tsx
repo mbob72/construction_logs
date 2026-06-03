@@ -7,11 +7,21 @@ import { RefreshConfirmModal } from './RefreshConfirmModal';
 export function RefreshWorkLogButton({ isDirty, onRefresh }: { isDirty: boolean; onRefresh: () => void }) {
   const [opened, setOpened] = useState(false);
   const dispatch = useDispatch();
-  if (!isDirty) return null;
+
+  const refresh = () => {
+    if (isDirty) {
+      setOpened(true);
+      return;
+    }
+
+    onRefresh();
+  };
 
   return (
     <>
-      <Button color="orange" onClick={() => setOpened(true)}>Refresh list</Button>
+      <Button color={isDirty ? 'orange' : undefined} variant={isDirty ? 'filled' : 'default'} onClick={refresh}>
+        Обновить список
+      </Button>
       <RefreshConfirmModal
         opened={opened}
         onClose={() => setOpened(false)}
