@@ -1,5 +1,5 @@
 import { Badge, Button, Group, Stack, Text } from '@mantine/core';
-import { MouseEvent, PointerEvent, useMemo, useRef, useState } from 'react';
+import { memo, MouseEvent, PointerEvent, useMemo, useRef, useState } from 'react';
 import { AgGridReact, CustomFilterProps, useGridFilter } from 'ag-grid-react';
 import {
   AllCommunityModule,
@@ -18,6 +18,15 @@ import { NumberIndicator } from '../../../shared/ui/NumberIndicator';
 const TWO_LINE_ROW_HEIGHT = 64;
 const WORK_DATE_FIELD = 'workDate';
 const centeredCellStyle = { alignItems: 'center', display: 'flex' };
+const workLogTableModules = [AllCommunityModule];
+const defaultColDef: ColDef = {
+  cellStyle: centeredCellStyle,
+  filter: false,
+  flex: 1,
+  minWidth: 120,
+  resizable: true,
+  sortable: false,
+};
 const weekDayNames = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 const monthNames = [
   'Январь',
@@ -360,7 +369,7 @@ type WorkLogTableProps = {
   onFiltersChange: (filters: WorkLogFilters) => void;
 };
 
-export function WorkLogTable({ filters, items, onFiltersChange }: WorkLogTableProps) {
+export const WorkLogTable = memo(function WorkLogTable({ filters, items, onFiltersChange }: WorkLogTableProps) {
   const dispatch = useDispatch();
   const initialGridState = useMemo(() => getInitialGridState(filters), [filters]);
   const cols: ColDef[] = useMemo(() => [
@@ -403,10 +412,10 @@ export function WorkLogTable({ filters, items, onFiltersChange }: WorkLogTablePr
     <div style={{ height: 'clamp(360px, calc(100dvh - 220px), 720px)', position: 'relative', width: '100%' }}>
       <div className="ag-theme-quartz work-log-table-grid" style={{ height: '100%', width: '100%' }}>
         <AgGridReact
-          modules={[AllCommunityModule]}
+          modules={workLogTableModules}
           rowData={items}
           columnDefs={cols}
-          defaultColDef={{ cellStyle: centeredCellStyle, filter: false, resizable: true, sortable: false, flex: 1, minWidth: 120 }}
+          defaultColDef={defaultColDef}
           getRowId={(p) => p.data.id}
           initialState={initialGridState}
           overlayNoRowsTemplate="Записей пока нет"
@@ -432,4 +441,4 @@ export function WorkLogTable({ filters, items, onFiltersChange }: WorkLogTablePr
       />
     </div>
   );
-}
+});

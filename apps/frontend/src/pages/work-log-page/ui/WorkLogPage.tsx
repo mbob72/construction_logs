@@ -1,8 +1,9 @@
 import { Alert, Button, Group, Loader, Pagination, Stack } from '@mantine/core';
-import { useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { RootState } from '../../../app/store/rootReducer';
 import { resetToFirstPage, setFilters, setPage } from '../../../entities/work-log/model/workLogSlice';
+import { WorkLogFilters } from '../../../entities/work-log/model/types';
 import { WorkLogTable } from '../../../entities/work-log/ui/WorkLogTable';
 import { RefreshWorkLogButton } from '../../../features/refresh-work-log/ui/RefreshWorkLogButton';
 import { WorkLogEntryForm } from '../../../features/edit-work-log-entry/ui/WorkLogEntryForm';
@@ -11,6 +12,27 @@ import { useWorkLogsListQuery, useWorkLogsStatusQuery, useWorkTypesListQuery } f
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Ошибка запроса';
 }
+
+const WorkLogRefreshControl = memo(function WorkLogRefreshControl({
+  onRefresh,
+  revision,
+  selectedUserId,
+}: {
+  onRefresh: () => void;
+  revision?: string;
+  selectedUserId: string;
+}) {
+  const statusQuery = useWorkLogsStatusQuery(
+    { knownRevision: revision ?? '0' },
+    {
+      pollingInterval: 7000,
+      skip: !selectedUserId || !revision,
+      selectFromResult: ({ data }) => ({ isDirty: data?.dirty ?? false }),
+    },
+  );
+
+  return <RefreshWorkLogButton isDirty={statusQuery.isDirty} onRefresh={onRefresh} />;
+});
 
 export function WorkLogPage() {
   const dispatch = useDispatch();
@@ -29,22 +51,23 @@ export function WorkLogPage() {
     skip: !selectedUserId,
     refetchOnMountOrArgChange: true,
   });
-  const statusQuery = useWorkLogsStatusQuery(
-    { knownRevision: workLogsQuery.data?.revision ?? '0' },
-    { skip: !selectedUserId || !workLogsQuery.data?.revision, pollingInterval: 7000 },
-  );
+  const refetchWorkLogs = workLogsQuery.refetch;
+  const refetchWorkTypes = workTypesQuery.refetch;
 
-  const reload = () => {
+  const reload = useCallback(() => {
     if (!selectedUserId) return;
-    void workLogsQuery.refetch();
-    void workTypesQuery.refetch();
-  };
+    void refetchWorkLogs();
+    void refetchWorkTypes();
+  }, [refetchWorkLogs, refetchWorkTypes, selectedUserId]);
+
+  const changeFilters = useCallback((filters: WorkLogFilters) => {
+    dispatch(setFilters(filters));
+  }, [dispatch]);
 
   const workLogItems = workLogsQuery.data?.items ?? [];
   const total = workLogsQuery.data?.total ?? 0;
   const pageCount = useMemo(() => Math.max(1, Math.ceil(total / state.pageSize)), [total, state.pageSize]);
-  const error = workLogsQuery.error ?? workTypesQuery.error ?? statusQuery.error;
-  const isDirty = statusQuery.data?.dirty ?? false;
+  const error = workLogsQuery.error ?? workTypesQuery.error;
 
   if (!selectedUserId) return <Alert title="Пользователь обязателен">Выберите пользователя, чтобы начать работу.</Alert>;
   if (workLogsQuery.isLoading && !workLogsQuery.data) return <Loader />;
@@ -52,14 +75,18 @@ export function WorkLogPage() {
   return (
     <Stack gap="md">
       <Group justify="space-between">
-        <RefreshWorkLogButton isDirty={isDirty} onRefresh={reload} />
+        <WorkLogRefreshControl
+          revision={workLogsQuery.data?.revision}
+          selectedUserId={selectedUserId}
+          onRefresh={reload}
+        />
         <Button onClick={() => setFormOpened(true)}>Новая запись</Button>
       </Group>
       {error ? <Alert color="red">{getErrorMessage(error)}</Alert> : null}
       <WorkLogTable
         filters={state.filters}
         items={workLogItems}
-        onFiltersChange={(filters) => dispatch(setFilters(filters))}
+        onFiltersChange={changeFilters}
       />
       <Group justify="center" style={{ marginTop: -12, position: 'relative', zIndex: 2 }}>
         <Pagination total={pageCount} value={state.page} onChange={(p) => dispatch(setPage(p))} />
