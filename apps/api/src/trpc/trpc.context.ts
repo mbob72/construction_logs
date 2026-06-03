@@ -1,6 +1,9 @@
 import { INestApplicationContext } from '@nestjs/common';
-import { Request } from 'express';
 import { DemoUsersService } from '../features/demo-users/demo-users.service';
+
+type TrpcRequest = {
+  header?: (name: string) => string | undefined;
+};
 
 export type TrpcContext = {
   currentUser: {
@@ -11,11 +14,11 @@ export type TrpcContext = {
 };
 
 export async function createTrpcContext(
-  req: Request,
+  req: TrpcRequest,
   app: INestApplicationContext,
 ): Promise<TrpcContext> {
   const demoUsersService = app.get(DemoUsersService);
-  const userId = req.header('x-demo-user-id');
+  const userId = req.header?.('x-demo-user-id');
 
   if (!userId) {
     return { currentUser: null };
