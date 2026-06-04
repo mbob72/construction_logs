@@ -5,13 +5,14 @@ import { DbClient, InjectDb } from '../../database/database.provider';
 import { demoUsers, journalState, workLogEntries, workTypes } from '../../database/schema';
 
 type DbTransaction = Parameters<Parameters<DbClient['transaction']>[0]>[0];
+const WORK_LOGS_SCOPE = 'work_logs';
 
 @Injectable()
 export class WorkLogsRepository {
   constructor(@InjectDb() private readonly db: DbClient) {}
 
   async getJournalRevision() {
-    const row = await this.db.query.journalState.findFirst({ where: eq(journalState.scope, 'work_logs') });
+    const row = await this.db.query.journalState.findFirst({ where: eq(journalState.scope, WORK_LOGS_SCOPE) });
     return String(row?.revision ?? 1);
   }
 
@@ -64,10 +65,7 @@ export class WorkLogsRepository {
         })
         .returning();
 
-      await tx
-        .update(journalState)
-        .set({ revision: sql`${journalState.revision} + 1`, updatedAt: sql`now()` })
-        .where(eq(journalState.scope, 'work_logs'));
+      await this.incrementJournalRevision(tx);
 
       return created;
     });
@@ -105,10 +103,7 @@ export class WorkLogsRepository {
         return null;
       }
 
-      await tx
-        .update(journalState)
-        .set({ revision: sql`${journalState.revision} + 1`, updatedAt: sql`now()` })
-        .where(eq(journalState.scope, 'work_logs'));
+      await this.incrementJournalRevision(tx);
 
       return updated;
     });
@@ -121,10 +116,7 @@ export class WorkLogsRepository {
         return null;
       }
 
-      await tx
-        .update(journalState)
-        .set({ revision: sql`${journalState.revision} + 1`, updatedAt: sql`now()` })
-        .where(eq(journalState.scope, 'work_logs'));
+      await this.incrementJournalRevision(tx);
 
       return { id: deleted.id };
     });
@@ -167,5 +159,18 @@ export class WorkLogsRepository {
 
   async withTransaction<T>(fn: (tx: DbTransaction) => Promise<T>) {
     return this.db.transaction((tx) => fn(tx));
+  }
+
+  private async incrementJournalRevision(tx: DbTransaction) {
+    await tx
+      .insert(journalState)
+      .values({ scope: WORK_LOGS_SCOPE, revision: 2 })
+      .onConflictDoUpdate({
+        target: journalState.scope,
+        set: {
+          revision: sql`${journalState.revision} + 1`,
+          updatedAt: sql`now()`,
+        },
+      });
   }
 }

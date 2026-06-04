@@ -6,6 +6,24 @@ const dateYmd = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_EXECUTOR_NAME_LENGTH = 20;
 const MAX_NOTES_LENGTH = 50;
 
+function getTodayDateString(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+
+  return `${year}-${month}-${day}`;
+}
+
+const positiveFiniteNumberLike = z.union([z.string(), z.number()]).refine((value) => {
+  const numberValue = Number(value);
+  return Number.isFinite(numberValue) && numberValue > 0;
+}, 'Volume must be a positive finite number');
+
+const workDateNotFuture = z
+  .string()
+  .regex(dateYmd)
+  .refine((value) => value <= getTodayDateString(), 'Work date cannot be in the future');
+
 export const createWorkLogsRouter = (service: WorkLogsService) =>
   router({
     list: protectedProcedure
@@ -25,9 +43,9 @@ export const createWorkLogsRouter = (service: WorkLogsService) =>
     create: protectedProcedure
       .input(
         z.object({
-          workDate: z.string().regex(dateYmd),
+          workDate: workDateNotFuture,
           workTypeId: z.string().uuid(),
-          volume: z.union([z.string(), z.number()]).refine((v) => Number(v) > 0),
+          volume: positiveFiniteNumberLike,
           unit: z.string().trim().min(1).max(32).optional(),
           executorFullName: z.string().trim().min(1).max(MAX_EXECUTOR_NAME_LENGTH),
           notes: z.string().trim().max(MAX_NOTES_LENGTH).nullable().optional(),
@@ -39,9 +57,9 @@ export const createWorkLogsRouter = (service: WorkLogsService) =>
         z.object({
           id: z.string().uuid(),
           version: z.number().int().positive(),
-          workDate: z.string().regex(dateYmd).optional(),
+          workDate: workDateNotFuture.optional(),
           workTypeId: z.string().uuid().optional(),
-          volume: z.union([z.string(), z.number()]).refine((v) => Number(v) > 0).optional(),
+          volume: positiveFiniteNumberLike.optional(),
           unit: z.string().trim().min(1).max(32).optional(),
           executorFullName: z.string().trim().min(1).max(MAX_EXECUTOR_NAME_LENGTH).optional(),
           notes: z.string().trim().max(MAX_NOTES_LENGTH).nullable().optional(),

@@ -8,13 +8,18 @@
 - `PostgreSQL` — хранилище данных
 - `drizzle` — SQL-миграции
 
+## Требования
+- `Docker` / `Docker Compose`
+- `Node.js 22+`
+- `pnpm 10+` или `corepack enable`
+
 ## Как запустить
 
 ### 1. Поднять базу и API
 Локальный PostgreSQL отдельно не нужен.
 
 ```bash
-docker-compose up --build
+docker compose up --build
 ```
 
 Что поднимется:
@@ -42,11 +47,13 @@ http://127.0.0.1:4200
 
 Vite проксирует `/trpc` на backend `http://127.0.0.1:3000`.
 
+Итого: `docker compose up --build` поднимает PostgreSQL и API. Frontend запускается второй командой: `pnpm start:frontend`.
+
 ### Локальный запуск без Docker для API
 Если нужен запуск backend вне контейнера:
 
 ```bash
-docker-compose up -d postgres
+docker compose up -d postgres
 pnpm install
 pnpm db:migrate
 pnpm db:seed
