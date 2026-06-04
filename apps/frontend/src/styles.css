@@ -5,3 +5,7 @@ body { margin: 0; font-family: 'Segoe UI', sans-serif; }
   border: 0;
   border-radius: 0;
 }
+
+.work-log-table-grid .work-log-center-header .ag-header-cell-label {
+  justify-content: center;
+}

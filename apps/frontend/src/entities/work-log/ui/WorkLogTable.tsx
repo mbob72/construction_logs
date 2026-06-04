@@ -15,6 +15,7 @@ import { useDispatch } from 'react-redux';
 import { setSelectedRowIds } from '../model/workLogSlice';
 import { WorkLogEntry, WorkLogFilters, WorkLogSort } from '../model/types';
 import { NumberIndicator } from '../../../shared/ui/NumberIndicator';
+import { DeleteWorkLogButton } from '../../../features/delete-work-log-entry/ui/DeleteWorkLogButton';
 
 const TWO_LINE_ROW_HEIGHT = 64;
 const WORK_DATE_FIELD = 'workDate';
@@ -369,12 +370,33 @@ type WorkLogTableProps = {
   items: WorkLogEntry[];
   onFiltersChange: (filters: WorkLogFilters) => void;
   onEditEntry: (entry: WorkLogEntry) => void;
+  onDeleteEntry: (entry: WorkLogEntry) => void;
 };
 
-export const WorkLogTable = memo(function WorkLogTable({ filters, items, onFiltersChange, onEditEntry }: WorkLogTableProps) {
+export const WorkLogTable = memo(function WorkLogTable({
+  filters,
+  items,
+  onDeleteEntry,
+  onFiltersChange,
+  onEditEntry,
+}: WorkLogTableProps) {
   const dispatch = useDispatch();
   const initialGridState = useMemo(() => getInitialGridState(filters), [filters]);
   const cols: ColDef[] = useMemo(() => [
+    {
+      cellRenderer: ({ data }: ICellRendererParams<WorkLogEntry>) => (data ? <DeleteWorkLogButton entry={data} onDeleted={onDeleteEntry} /> : null),
+      field: 'id',
+      filter: false,
+      flex: 0,
+      headerName: '',
+      lockPosition: true,
+      maxWidth: 56,
+      minWidth: 56,
+      pinnable: false,
+      resizable: false,
+      sortable: false,
+      suppressHeaderMenuButton: true,
+    },
     {
       headerName: 'Дата',
       field: WORK_DATE_FIELD,
@@ -387,7 +409,7 @@ export const WorkLogTable = memo(function WorkLogTable({ filters, items, onFilte
       sortingOrder: ['desc', 'asc'],
     },
     { headerName: 'Тип работ', valueGetter: (p) => p.data?.workType?.name ?? '', cellRenderer: TwoLineCell, flex: 1.5, minWidth: 250 },
-    { headerName: 'Количество', field: 'volume', cellRenderer: QuantityCell, flex: 0.5, minWidth: 180 },
+    { headerName: 'Количество', headerClass: 'work-log-center-header', field: 'volume', cellRenderer: QuantityCell, flex: 0.5, minWidth: 180 },
     { headerName: 'Исполнитель', field: 'executorFullName' },
     { headerName: 'Примечания', field: 'notes', cellRenderer: TwoLineCell, minWidth: 150 },
     {
@@ -397,7 +419,7 @@ export const WorkLogTable = memo(function WorkLogTable({ filters, items, onFilte
       flex: 1.25,
       minWidth: 280,
     },
-  ], [filters.sort]);
+  ], [filters.sort, onDeleteEntry]);
 
   const emitServerFilters = (event: FilterChangedEvent<WorkLogEntry> | SortChangedEvent<WorkLogEntry>) => {
     const dateFilterModel = event.api.getFilterModel()[WORK_DATE_FIELD] as WorkDateFilterModel | null | undefined;

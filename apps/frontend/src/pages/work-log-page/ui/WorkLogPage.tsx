@@ -1,4 +1,5 @@
 import { Alert, Button, Group, Loader, Pagination, Stack } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { RootState } from '../../../app/store/rootReducer';
@@ -75,15 +76,30 @@ export function WorkLogPage() {
     setFormOpened(true);
   }, []);
 
-  const closeForm = () => {
+  const closeForm = useCallback(() => {
     setFormOpened(false);
     setEditingEntry(null);
-  };
+  }, []);
 
   const workLogItems = workLogsQuery.data?.items ?? [];
   const total = workLogsQuery.data?.total ?? 0;
   const pageCount = useMemo(() => Math.max(1, Math.ceil(total / state.pageSize)), [total, state.pageSize]);
   const error = workLogsQuery.error ?? workTypesQuery.error;
+
+  const handleEntryDeleted = useCallback((entry: WorkLogEntry) => {
+    notifications.show({ color: 'green', message: 'Запись журнала удалена' });
+
+    if (editingEntry?.id === entry.id) {
+      closeForm();
+    }
+
+    if (workLogItems.length === 1 && state.page > 1) {
+      dispatch(setPage(state.page - 1));
+      return;
+    }
+
+    void refetchWorkLogs();
+  }, [closeForm, dispatch, editingEntry?.id, refetchWorkLogs, state.page, workLogItems.length]);
 
   if (!selectedUserId) return <Alert title="Пользователь обязателен">Выберите пользователя, чтобы начать работу.</Alert>;
   if (workLogsQuery.isLoading && !workLogsQuery.data) return <Loader />;
@@ -102,6 +118,7 @@ export function WorkLogPage() {
       <WorkLogTable
         filters={state.filters}
         items={workLogItems}
+        onDeleteEntry={handleEntryDeleted}
         onFiltersChange={changeFilters}
         onEditEntry={openEditForm}
       />
