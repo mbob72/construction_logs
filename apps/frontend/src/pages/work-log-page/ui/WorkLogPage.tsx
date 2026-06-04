@@ -1,9 +1,9 @@
 import { Alert, Button, Group, Loader, Pagination, Stack } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { RootState } from '../../../app/store/rootReducer';
-import { resetToFirstPage, setFilters, setPage } from '../../../entities/work-log/model/workLogSlice';
+import { setFilters, setPage } from '../../../entities/work-log/model/workLogSlice';
 import { WorkLogEntry, WorkLogFilters } from '../../../entities/work-log/model/types';
 import { WorkLogTable } from '../../../entities/work-log/ui/WorkLogTable';
 import { RefreshWorkLogButton } from '../../../features/refresh-work-log/ui/RefreshWorkLogButton';
@@ -41,6 +41,8 @@ export function WorkLogPage() {
   const state = useSelector((s: RootState) => s.workLog);
   const [formOpened, setFormOpened] = useState(false);
   const [editingEntry, setEditingEntry] = useState<WorkLogEntry | null>(null);
+  const [localNewEntries, setLocalNewEntries] = useState<WorkLogEntry[]>([]);
+  const [localNewCounter, setLocalNewCounter] = useState(0);
   const listInput = useMemo(
     () => ({ page: state.page, pageSize: state.pageSize, ...state.filters }),
     [state.filters, state.page, state.pageSize],
@@ -58,9 +60,16 @@ export function WorkLogPage() {
 
   const reload = useCallback(() => {
     if (!selectedUserId) return;
+    setLocalNewEntries([]);
+    setLocalNewCounter(0);
     void refetchWorkLogs();
     void refetchWorkTypes();
   }, [refetchWorkLogs, refetchWorkTypes, selectedUserId]);
+
+  useEffect(() => {
+    setLocalNewEntries([]);
+    setLocalNewCounter(0);
+  }, [selectedUserId]);
 
   const changeFilters = useCallback((filters: WorkLogFilters) => {
     dispatch(setFilters(filters));
@@ -81,13 +90,24 @@ export function WorkLogPage() {
     setEditingEntry(null);
   }, []);
 
-  const workLogItems = workLogsQuery.data?.items ?? [];
+  const serverItems = workLogsQuery.data?.items ?? [];
+  const orderedServerItems = useMemo(
+    () => serverItems.map((item, index) => ({ ...item, displayOrder: index })),
+    [serverItems],
+  );
+  const workLogItems = useMemo(() => {
+    if (localNewEntries.length === 0) return orderedServerItems;
+
+    const serverIds = new Set(localNewEntries.map((item) => item.id));
+    return [...localNewEntries, ...orderedServerItems.filter((item) => !serverIds.has(item.id))];
+  }, [localNewEntries, orderedServerItems]);
   const total = workLogsQuery.data?.total ?? 0;
   const pageCount = useMemo(() => Math.max(1, Math.ceil(total / state.pageSize)), [total, state.pageSize]);
   const error = workLogsQuery.error ?? workTypesQuery.error;
 
   const handleEntryDeleted = useCallback((entry: WorkLogEntry) => {
     notifications.show({ color: 'green', message: 'Запись журнала удалена' });
+    setLocalNewEntries((current) => current.filter((item) => item.id !== entry.id));
 
     if (editingEntry?.id === entry.id) {
       closeForm();
@@ -129,11 +149,26 @@ export function WorkLogPage() {
         opened={formOpened}
         entry={editingEntry}
         onClose={closeForm}
-        onSaved={(mode) => {
+        onSaved={({ mode, entry }) => {
           if (mode === 'create') {
-            dispatch(resetToFirstPage());
+            setLocalNewCounter((current) => {
+              const nextRank = current + 1;
+              setLocalNewEntries((items) => [
+                { ...entry, isLocalNew: true, localNewRank: nextRank },
+                ...items.filter((item) => item.id !== entry.id),
+              ]);
+              return nextRank;
+            });
+          } else {
+            setLocalNewEntries((current) =>
+              current.map((item) =>
+                item.id === entry.id
+                  ? { ...entry, isLocalNew: item.isLocalNew, localNewRank: item.localNewRank }
+                  : item,
+              ),
+            );
+            void workLogsQuery.refetch();
           }
-          void workLogsQuery.refetch();
         }}
         onWorkTypeCreated={() => {
           void workTypesQuery.refetch();

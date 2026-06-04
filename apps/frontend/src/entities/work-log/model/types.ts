@@ -9,6 +9,9 @@ export type WorkLogEntry = {
   version: number;
   createdAt: string;
   updatedAt: string;
+  isLocalNew?: boolean;
+  localNewRank?: number;
+  displayOrder?: number;
 };
 
 export type WorkLogSort = 'workDate.asc' | 'workDate.desc';

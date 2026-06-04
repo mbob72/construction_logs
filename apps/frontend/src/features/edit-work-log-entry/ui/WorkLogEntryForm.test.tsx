@@ -51,8 +51,34 @@ function renderForm(props: Partial<Parameters<typeof WorkLogEntryForm>[0]> = {})
 describe('WorkLogEntryForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    createWorkLog.mockReturnValue({ unwrap: vi.fn().mockResolvedValue({ id: 'entry-1' }) });
-    updateWorkLog.mockReturnValue({ unwrap: vi.fn().mockResolvedValue({ id: 'entry-1' }) });
+    createWorkLog.mockReturnValue({
+      unwrap: vi.fn().mockResolvedValue({
+        id: 'entry-1',
+        workDate: getTodayDateString(),
+        workTypeId: 'work-type-1',
+        volume: '1',
+        unit: 'кг',
+        executorFullName: 'Иван Петров',
+        notes: null,
+        version: 1,
+        createdAt: '2026-06-04T00:00:00.000Z',
+        updatedAt: '2026-06-04T00:00:00.000Z',
+      }),
+    });
+    updateWorkLog.mockReturnValue({
+      unwrap: vi.fn().mockResolvedValue({
+        id: 'entry-1',
+        workDate: getTodayDateString(),
+        workTypeId: 'work-type-1',
+        volume: '6',
+        unit: 'м3',
+        executorFullName: 'Иван Петров',
+        notes: 'Готово',
+        version: 4,
+        createdAt: '2026-06-03T00:00:00.000Z',
+        updatedAt: '2026-06-04T00:00:00.000Z',
+      }),
+    });
     createWorkType.mockReturnValue({
       unwrap: vi.fn().mockResolvedValue({ id: 'work-type-1', name: 'Бетон', defaultUnit: 'кг', isActive: true }),
     });
@@ -203,7 +229,18 @@ describe('WorkLogEntryForm', () => {
         },
       },
     };
-    const unwrap = vi.fn().mockRejectedValueOnce(conflictError).mockResolvedValueOnce({ id: 'entry-1' });
+    const unwrap = vi.fn().mockRejectedValueOnce(conflictError).mockResolvedValueOnce({
+      id: 'entry-1',
+      workDate: getTodayDateString(),
+      workTypeId: 'work-type-1',
+      volume: '6',
+      unit: 'м3',
+      executorFullName: 'Иван Петров',
+      notes: 'Старая версия',
+      version: 4,
+      createdAt: '2026-06-03T00:00:00.000Z',
+      updatedAt: '2026-06-04T00:00:00.000Z',
+    });
     updateWorkLog.mockReturnValue({ unwrap });
 
     const entry = {
@@ -237,7 +274,7 @@ describe('WorkLogEntryForm', () => {
 
     await waitFor(() => expect(updateWorkLog).toHaveBeenCalledTimes(2));
     expect(updateWorkLog).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'entry-1', version: 4, volume: '6' }));
-    expect(onSaved).toHaveBeenCalledWith('update');
+    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ mode: 'update', entry: expect.any(Object) }));
     expect(onClose).toHaveBeenCalledOnce();
   });
 });

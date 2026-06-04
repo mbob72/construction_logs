@@ -37,6 +37,19 @@ type WorkLogFormErrors = Partial<Record<keyof WorkLogFormValues, string>>;
 
 type WorkLogFormMode = 'create' | 'update';
 
+type WorkLogMutationResult = {
+  id: string;
+  workDate: string;
+  workTypeId: string;
+  volume: string | number;
+  unit: string;
+  executorFullName: string;
+  notes: string | null;
+  version: number;
+  createdAt: string | Date;
+  updatedAt: string | Date;
+};
+
 type WorkLogServerRecord = {
   id: string;
   workDate: string;
@@ -102,6 +115,29 @@ function getValuesFromServerRecord(record: WorkLogServerRecord): WorkLogFormValu
     unit: record.unit,
     executorFullName: record.executorFullName,
     notes: record.notes ?? '',
+  };
+}
+
+function toIsoString(value: string | Date | undefined) {
+  if (!value) return new Date().toISOString();
+  return value instanceof Date ? value.toISOString() : value;
+}
+
+function buildWorkLogEntry(result: WorkLogMutationResult, workTypeNameById: Map<string, string>): WorkLogEntry {
+  return {
+    id: result.id,
+    workDate: result.workDate,
+    workType: {
+      id: result.workTypeId,
+      name: workTypeNameById.get(result.workTypeId) ?? result.workTypeId,
+    },
+    volume: String(result.volume),
+    unit: result.unit,
+    executorFullName: result.executorFullName,
+    notes: result.notes,
+    version: result.version,
+    createdAt: toIsoString(result.createdAt),
+    updatedAt: toIsoString(result.updatedAt),
   };
 }
 
@@ -211,7 +247,7 @@ export function WorkLogEntryForm({
   entry?: WorkLogEntry | null;
   opened: boolean;
   onClose: () => void;
-  onSaved: (mode: WorkLogFormMode) => void;
+  onSaved: (payload: { mode: WorkLogFormMode; entry: WorkLogEntry }) => void;
   onWorkTypeCreated: () => void;
 }) {
   const mode: WorkLogFormMode = entry ? 'update' : 'create';
@@ -312,8 +348,8 @@ export function WorkLogEntryForm({
       };
 
       if (mode === 'create') {
-        await createWorkLog(payload).unwrap();
-        onSaved('create');
+        const created = await createWorkLog(payload).unwrap();
+        onSaved({ mode: 'create', entry: buildWorkLogEntry(created as WorkLogMutationResult, workTypeNameById) });
         notifications.show({ color: 'green', message: 'Запись журнала создана' });
         resetForm();
         onClose();
@@ -322,7 +358,7 @@ export function WorkLogEntryForm({
 
       if (!entry) return;
 
-      await updateWorkLog({
+      const updated = await updateWorkLog({
         id: entry.id,
         version: versionOverride ?? conflictRecord?.version ?? baseVersion ?? entry.version,
         ...payload,
@@ -332,7 +368,7 @@ export function WorkLogEntryForm({
       setBaseValues(values);
       setBaseVersion(null);
       setValidationAttempted(false);
-      onSaved('update');
+      onSaved({ mode: 'update', entry: buildWorkLogEntry(updated as WorkLogMutationResult, workTypeNameById) });
       notifications.show({ color: 'green', message: 'Запись журнала обновлена' });
       onClose();
     } catch (e) {
@@ -362,7 +398,24 @@ export function WorkLogEntryForm({
     setBaseVersion(conflictRecord.version);
     setConflictRecord(null);
     setConflictChangedByUser(null);
-    onSaved('update');
+    onSaved({
+      mode: 'update',
+      entry: {
+        id: conflictRecord.id,
+        workDate: serverValues.workDate,
+        workType: {
+          id: conflictRecord.workTypeId,
+          name: workTypeNameById.get(conflictRecord.workTypeId) ?? conflictRecord.workTypeId,
+        },
+        volume: serverValues.volume,
+        unit: serverValues.unit,
+        executorFullName: serverValues.executorFullName,
+        notes: serverValues.notes || null,
+        version: conflictRecord.version,
+        createdAt: conflictRecord.createdAt ?? new Date().toISOString(),
+        updatedAt: conflictRecord.updatedAt ?? new Date().toISOString(),
+      },
+    });
     notifications.show({ color: 'blue', message: 'На фронте оставлена версия сервера' });
     onClose();
   };

@@ -8,6 +8,7 @@ import {
   FilterChangedEvent,
   GridState,
   ICellRendererParams,
+  PostSortRowsParams,
   RowDoubleClickedEvent,
   SortChangedEvent,
 } from 'ag-grid-community';
@@ -247,6 +248,23 @@ function isSameFilters(left: WorkLogFilters, right: WorkLogFilters) {
   );
 }
 
+function keepLocalNewRowsOnTop(params: PostSortRowsParams<WorkLogEntry>) {
+  params.nodes.sort((left, right) => {
+    const leftIsLocalNew = left.data?.isLocalNew ? 1 : 0;
+    const rightIsLocalNew = right.data?.isLocalNew ? 1 : 0;
+
+    if (leftIsLocalNew !== rightIsLocalNew) {
+      return rightIsLocalNew - leftIsLocalNew;
+    }
+
+    if (!leftIsLocalNew || !rightIsLocalNew) {
+      return (left.data?.displayOrder ?? 0) - (right.data?.displayOrder ?? 0);
+    }
+
+    return (right.data?.localNewRank ?? 0) - (left.data?.localNewRank ?? 0);
+  });
+}
+
 function WorkDateFilter({ model, onModelChange }: CustomFilterProps<WorkLogEntry, unknown, WorkDateFilterModel>) {
   const hidePopupRef = useRef<(() => void) | undefined>(undefined);
   const [mode, setMode] = useState<'equals' | 'inRange'>(model?.type ?? 'equals');
@@ -430,18 +448,25 @@ export const WorkLogTable = memo(function WorkLogTable({
     {
       cellRenderer: ({ data }: ICellRendererParams<WorkLogEntry>) =>
         data ? (
-          <Group gap={2} justify="center" wrap="nowrap">
-            <EditWorkLogButton entry={data} onEdit={onEditEntry} />
-            <DeleteWorkLogButton entry={data} onDeleted={onDeleteEntry} />
-          </Group>
+          <Stack align="center" gap={2} justify="center" py={4}>
+            {data.isLocalNew ? (
+              <Badge color="green" radius="sm" size="xs" variant="filled">
+                Новая
+              </Badge>
+            ) : null}
+            <Group gap={2} justify="center" wrap="nowrap">
+              <EditWorkLogButton entry={data} onEdit={onEditEntry} />
+              <DeleteWorkLogButton entry={data} onDeleted={onDeleteEntry} />
+            </Group>
+          </Stack>
         ) : null,
       field: 'id',
       filter: false,
       flex: 0,
       headerName: '',
       lockPosition: true,
-      maxWidth: 70,
-      minWidth: 70,
+      maxWidth: 96,
+      minWidth: 96,
       pinnable: false,
       resizable: false,
       sortable: false,
@@ -501,6 +526,7 @@ export const WorkLogTable = memo(function WorkLogTable({
           getRowId={(p) => p.data.id}
           initialState={initialGridState}
           overlayNoRowsTemplate="Записей пока нет"
+          postSortRows={keepLocalNewRowsOnTop}
           rowHeight={TWO_LINE_ROW_HEIGHT}
           rowSelection="multiple"
           onFilterChanged={emitServerFilters}
