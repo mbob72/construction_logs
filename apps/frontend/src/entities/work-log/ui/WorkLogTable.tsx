@@ -57,7 +57,7 @@ function QuantityCell({ data }: ICellRendererParams<WorkLogEntry>) {
   return (
     <Group gap={8} h="100%" justify="space-between" wrap="nowrap" w="100%">
       <NumberIndicator value={data.volume} />
-      <Badge color="gray" radius="sm" size="sm" variant="light" style={{ justifySelf: 'end' }}>
+      <Badge className="work-log-table-unit-badge" color="gray" radius="sm" size="sm" variant="light">
         {data.unit}
       </Badge>
     </Group>
@@ -68,18 +68,8 @@ function TwoLineCell({ value }: ICellRendererParams<WorkLogEntry>) {
   const text = value ? String(value) : '';
 
   return (
-    <Group align="center" h="100%" w="100%">
-      <Text
-        size="sm"
-        style={{
-          display: '-webkit-box',
-          lineHeight: 1.25,
-          overflow: 'hidden',
-          whiteSpace: 'normal',
-          WebkitBoxOrient: 'vertical',
-          WebkitLineClamp: 2,
-        }}
-      >
+    <Group align="center" className="work-log-table-full-size" h="100%" w="100%">
+      <Text className="work-log-table-two-line-text" size="sm">
         {text}
       </Text>
     </Group>
@@ -101,7 +91,7 @@ function AuditTimestampCell({ data }: ICellRendererParams<WorkLogEntry>) {
       <Badge color={isUpdated ? 'blue' : 'gray'} radius="sm" size="sm" variant="light">
         {isUpdated ? 'О' : 'С'}
       </Badge>
-      <Text size="sm" style={{ fontVariantNumeric: 'tabular-nums' }}>
+      <Text className="work-log-table-audit-text" size="sm">
         {getAuditTimestamp(data)}
       </Text>
     </Group>
@@ -349,7 +339,7 @@ function WorkDateFilter({ model, onModelChange }: CustomFilterProps<WorkLogEntry
       onMouseDown={stopGridPopupEvent}
       onPointerDown={stopGridPopupEvent}
       p={8}
-      style={{ width: 260 }}
+      w={260}
     >
       <Group gap={4} grow>
         <Button size="xs" variant={mode === 'equals' ? 'filled' : 'light'} onClick={() => setFilterMode('equals')}>
@@ -382,7 +372,7 @@ function WorkDateFilter({ model, onModelChange }: CustomFilterProps<WorkLogEntry
         </Button>
       </Group>
 
-      <div style={{ display: 'grid', gap: 4, gridTemplateColumns: 'repeat(7, 1fr)' }}>
+      <div className="work-log-date-filter-grid">
         {weekDayNames.map((dayName) => (
           <Text c="dimmed" key={dayName} size="xs" ta="center">
             {dayName}
@@ -516,8 +506,8 @@ export const WorkLogTable = memo(function WorkLogTable({
   };
 
   return (
-    <div style={{ height: 'clamp(360px, calc(100dvh - 220px), 720px)', position: 'relative', width: '100%' }}>
-      <div className="ag-theme-quartz work-log-table-grid" style={{ height: '100%', width: '100%' }}>
+    <div className="work-log-table-shell">
+      <div className="ag-theme-quartz work-log-table-grid work-log-table-grid-size">
         <AgGridReact
           modules={workLogTableModules}
           rowData={items}
@@ -535,19 +525,7 @@ export const WorkLogTable = memo(function WorkLogTable({
           onSortChanged={emitServerFilters}
         />
       </div>
-      <div
-        aria-hidden="true"
-        style={{
-          background: 'linear-gradient(180deg, rgba(255,255,255,0) 0%, var(--mantine-color-body) 100%)',
-          bottom: 0,
-          height: 40,
-          left: 0,
-          pointerEvents: 'none',
-          position: 'absolute',
-          right: 0,
-          zIndex: 1,
-        }}
-      />
+      <div aria-hidden="true" className="work-log-table-fade" />
     </div>
   );
 });

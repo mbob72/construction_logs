@@ -9,3 +9,52 @@ body { margin: 0; font-family: 'Segoe UI', sans-serif; }
 .work-log-table-grid .work-log-center-header .ag-header-cell-label {
   justify-content: center;
 }
+
+.work-log-table-shell {
+  height: clamp(360px, calc(100dvh - 220px), 720px);
+  position: relative;
+  width: 100%;
+}
+
+.work-log-table-grid-size {
+  height: 100%;
+  width: 100%;
+}
+
+.work-log-table-unit-badge {
+  justify-self: end;
+}
+
+.work-log-table-full-size {
+  width: 100%;
+}
+
+.work-log-table-two-line-text {
+  display: -webkit-box;
+  line-height: 1.25;
+  overflow: hidden;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.work-log-table-audit-text {
+  font-variant-numeric: tabular-nums;
+}
+
+.work-log-date-filter-grid {
+  display: grid;
+  gap: 4px;
+  grid-template-columns: repeat(7, 1fr);
+}
+
+.work-log-table-fade {
+  background: linear-gradient(180deg, rgba(255,255,255,0) 0%, var(--mantine-color-body) 100%);
+  bottom: 0;
+  height: 40px;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  z-index: 1;
+}
