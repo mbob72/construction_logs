@@ -10,6 +10,7 @@ export function UserSelector() {
 
   return (
     <Select
+      label="Текущий пользователь"
       placeholder="Выберите пользователя"
       data={users.map((u) => ({ value: u.id, label: u.name }))}
       value={selectedUserId}

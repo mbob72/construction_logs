@@ -3,6 +3,8 @@ import { protectedProcedure, router } from '../../trpc/trpc.procedures';
 import { WorkLogsService } from './work-logs.service';
 
 const dateYmd = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_EXECUTOR_NAME_LENGTH = 20;
+const MAX_NOTES_LENGTH = 50;
 
 export const createWorkLogsRouter = (service: WorkLogsService) =>
   router({
@@ -27,8 +29,8 @@ export const createWorkLogsRouter = (service: WorkLogsService) =>
           workTypeId: z.string().uuid(),
           volume: z.union([z.string(), z.number()]).refine((v) => Number(v) > 0),
           unit: z.string().trim().min(1).max(32).optional(),
-          executorFullName: z.string().trim().min(1).max(255),
-          notes: z.string().max(2000).nullable().optional(),
+          executorFullName: z.string().trim().min(1).max(MAX_EXECUTOR_NAME_LENGTH),
+          notes: z.string().trim().max(MAX_NOTES_LENGTH).nullable().optional(),
         }),
       )
       .mutation(({ ctx, input }) => service.create({ ...input, currentUserId: ctx.currentUser!.id })),
@@ -41,8 +43,8 @@ export const createWorkLogsRouter = (service: WorkLogsService) =>
           workTypeId: z.string().uuid().optional(),
           volume: z.union([z.string(), z.number()]).refine((v) => Number(v) > 0).optional(),
           unit: z.string().trim().min(1).max(32).optional(),
-          executorFullName: z.string().trim().min(1).max(255).optional(),
-          notes: z.string().max(2000).nullable().optional(),
+          executorFullName: z.string().trim().min(1).max(MAX_EXECUTOR_NAME_LENGTH).optional(),
+          notes: z.string().trim().max(MAX_NOTES_LENGTH).nullable().optional(),
         }),
       )
       .mutation(({ ctx, input }) => service.update({ ...input, currentUserId: ctx.currentUser!.id })),

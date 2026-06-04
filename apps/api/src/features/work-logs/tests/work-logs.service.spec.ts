@@ -79,6 +79,21 @@ describe('WorkLogsService', () => {
     );
   });
 
+  it('trims notes on create and converts blanks to null', async () => {
+    workTypesService.requireAvailable.mockResolvedValue({ defaultUnit: 'м²' });
+    await service.create({
+      workDate: '2026-01-01',
+      workTypeId: 'wt',
+      volume: '1.1',
+      executorFullName: 'User',
+      notes: '   ',
+      currentUserId: 'u42',
+    });
+    expect(repository.createEntryAndIncrementRevision).toHaveBeenCalledWith(
+      expect.objectContaining({ notes: null }),
+    );
+  });
+
   it('throws if work type not found', async () => {
     workTypesService.requireAvailable.mockRejectedValue({ code: 'WORK_TYPE_NOT_FOUND' });
     await expect(
@@ -116,6 +131,14 @@ describe('WorkLogsService', () => {
     await service.update({ id: '1', version: 1, currentUserId: 'u2' });
     expect(repository.updateEntryWithVersionAndIncrementRevision).toHaveBeenCalledWith(
       expect.objectContaining({ updatedByUserId: 'u2' }),
+    );
+  });
+
+  it('update leaves notes untouched when omitted', async () => {
+    repository.findById.mockResolvedValue({ id: '1', version: 1 });
+    await service.update({ id: '1', version: 1, currentUserId: 'u2' });
+    expect(repository.updateEntryWithVersionAndIncrementRevision).toHaveBeenCalledWith(
+      expect.objectContaining({ notes: undefined }),
     );
   });
 

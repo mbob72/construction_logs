@@ -8,6 +8,13 @@
       "when": 1780341153193,
       "tag": "0000_flashy_natasha_romanoff",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1780572000000,
+      "tag": "0001_work_log_entry_text_limits",
+      "breakpoints": true
     }
   ]
 }

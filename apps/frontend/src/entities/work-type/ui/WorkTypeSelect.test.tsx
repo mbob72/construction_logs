@@ -16,7 +16,7 @@ describe('WorkTypeSelect', () => {
         store.dispatch(appApi.util.upsertQueryData('workTypesList', undefined, workTypes));
       },
     );
-    await user.type(getByRole('combobox'), 'Бетон');
+    await user.type(getByRole('textbox', { name: 'Тип работ' }), 'Бетон');
     expect(await findByText('Добавить «Бетон» в список')).toBeInTheDocument();
   });
 
@@ -29,7 +29,7 @@ describe('WorkTypeSelect', () => {
         store.dispatch(appApi.util.upsertQueryData('workTypesList', undefined, workTypes));
       },
     );
-    await user.type(getByRole('combobox'), 'земляные работы');
+    await user.type(getByRole('textbox', { name: 'Тип работ' }), 'земляные работы');
     expect(queryByText('Добавить «земляные работы» в список')).toBeNull();
   });
 
@@ -40,7 +40,7 @@ describe('WorkTypeSelect', () => {
       <WorkTypeSelect value={null} onChange={vi.fn()} onCreate={onCreate} />,
     );
 
-    await user.type(getByRole('combobox'), 'А'.repeat(51));
+    await user.type(getByRole('textbox', { name: 'Тип работ' }), 'А'.repeat(51));
 
     expect(getByText('Название типа работ не должно превышать 50 символов')).toBeInTheDocument();
     expect(getByRole('button', { name: /Добавить/ })).toBeDisabled();

@@ -92,7 +92,7 @@ export class WorkLogsService {
       volume: String(input.volume),
       unit: input.unit?.trim() || workType.defaultUnit,
       executorFullName: input.executorFullName.trim(),
-      notes: input.notes ?? null,
+      notes: input.notes?.trim() || null,
       createdByUserId: input.currentUserId,
     });
   }
@@ -126,7 +126,7 @@ export class WorkLogsService {
       volume: input.volume !== undefined ? String(input.volume) : undefined,
       unit: input.unit?.trim(),
       executorFullName: input.executorFullName?.trim(),
-      notes: input.notes,
+      notes: input.notes !== undefined ? input.notes?.trim() || null : undefined,
     });
 
     if (!updated) {

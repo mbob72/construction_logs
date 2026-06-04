@@ -1,4 +1,4 @@
-import { Badge, Button, Group, Stack, Text } from '@mantine/core';
+import { ActionIcon, Badge, Button, Group, Stack, Text } from '@mantine/core';
 import { memo, MouseEvent, PointerEvent, useMemo, useRef, useState } from 'react';
 import { AgGridReact, CustomFilterProps, useGridFilter } from 'ag-grid-react';
 import {
@@ -104,6 +104,50 @@ function AuditTimestampCell({ data }: ICellRendererParams<WorkLogEntry>) {
         {getAuditTimestamp(data)}
       </Text>
     </Group>
+  );
+}
+
+function EditWorkLogButton({
+  entry,
+  onEdit,
+}: {
+  entry: WorkLogEntry;
+  onEdit: (entry: WorkLogEntry) => void;
+}) {
+  const openEditor = (event: MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onEdit(entry);
+  };
+
+  return (
+    <ActionIcon
+      aria-label="Редактировать запись"
+      color="blue"
+      onClick={openEditor}
+      onDoubleClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+      onMouseDown={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+      radius="md"
+      size="md"
+      variant="subtle"
+    >
+      <svg aria-hidden="true" fill="none" height="16" viewBox="0 0 16 16" width="16">
+        <path
+          d="M10.96 2.62a1.5 1.5 0 1 1 2.12 2.12l-6.7 6.7-2.88.75.75-2.88 6.7-6.7Z"
+          stroke="currentColor"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth="1.35"
+        />
+        <path d="M9.5 4.08 11.62 6.2" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.35" />
+      </svg>
+    </ActionIcon>
   );
 }
 
@@ -384,14 +428,20 @@ export const WorkLogTable = memo(function WorkLogTable({
   const initialGridState = useMemo(() => getInitialGridState(filters), [filters]);
   const cols: ColDef[] = useMemo(() => [
     {
-      cellRenderer: ({ data }: ICellRendererParams<WorkLogEntry>) => (data ? <DeleteWorkLogButton entry={data} onDeleted={onDeleteEntry} /> : null),
+      cellRenderer: ({ data }: ICellRendererParams<WorkLogEntry>) =>
+        data ? (
+          <Group gap={2} justify="center" wrap="nowrap">
+            <EditWorkLogButton entry={data} onEdit={onEditEntry} />
+            <DeleteWorkLogButton entry={data} onDeleted={onDeleteEntry} />
+          </Group>
+        ) : null,
       field: 'id',
       filter: false,
       flex: 0,
       headerName: '',
       lockPosition: true,
-      maxWidth: 56,
-      minWidth: 56,
+      maxWidth: 70,
+      minWidth: 70,
       pinnable: false,
       resizable: false,
       sortable: false,
@@ -409,8 +459,8 @@ export const WorkLogTable = memo(function WorkLogTable({
       sortingOrder: ['desc', 'asc'],
     },
     { headerName: 'Тип работ', valueGetter: (p) => p.data?.workType?.name ?? '', cellRenderer: TwoLineCell, flex: 1.5, minWidth: 250 },
-    { headerName: 'Количество', headerClass: 'work-log-center-header', field: 'volume', cellRenderer: QuantityCell, flex: 0.5, minWidth: 180 },
-    { headerName: 'Исполнитель', field: 'executorFullName' },
+    { headerName: 'Количество', headerClass: 'work-log-center-header', field: 'volume', cellRenderer: QuantityCell, flex: 0.5, minWidth: 170 },
+    { headerName: 'Исполнитель', field: 'executorFullName', cellRenderer: TwoLineCell, flex: 0.9, minWidth: 140 },
     { headerName: 'Примечания', field: 'notes', cellRenderer: TwoLineCell, minWidth: 150 },
     {
       headerName: 'Создано/обновлено',
@@ -419,7 +469,7 @@ export const WorkLogTable = memo(function WorkLogTable({
       flex: 1.25,
       minWidth: 280,
     },
-  ], [filters.sort, onDeleteEntry]);
+  ], [filters.sort, onDeleteEntry, onEditEntry]);
 
   const emitServerFilters = (event: FilterChangedEvent<WorkLogEntry> | SortChangedEvent<WorkLogEntry>) => {
     const dateFilterModel = event.api.getFilterModel()[WORK_DATE_FIELD] as WorkDateFilterModel | null | undefined;

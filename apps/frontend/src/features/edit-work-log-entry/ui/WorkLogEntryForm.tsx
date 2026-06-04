@@ -1,4 +1,4 @@
-import { Alert, Box, Button, Group, Modal, Stack, Table, Text, TextInput } from '@mantine/core';
+import { Alert, Autocomplete, Box, Button, Group, Modal, Stack, Table, Text, TextInput, Textarea } from '@mantine/core';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { WorkLogEntry } from '../../../entities/work-log/model/types';
 import { WorkTypeSelect } from '../../../entities/work-type/ui/WorkTypeSelect';
@@ -10,6 +10,8 @@ import {
   useWorkTypesListQuery,
 } from '../../../shared/api/appApi';
 import { CalendarDateInput, getTodayDateString } from '../../../shared/ui/CalendarDateInput';
+import { useSelector } from 'react-redux';
+import { selectUsers } from '../../../entities/user/model/selectors';
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Ошибка запроса';
@@ -19,6 +21,8 @@ const DEFAULT_VOLUME = '1';
 const DEFAULT_UNIT = 'кг';
 const DATE_YMD = /^\d{4}-\d{2}-\d{2}$/;
 const FORM_FIELD_SLOT_MIN_HEIGHT = 80;
+const MAX_EXECUTOR_NAME_LENGTH = 20;
+const MAX_NOTES_LENGTH = 50;
 
 type WorkLogFormValues = {
   workDate: string;
@@ -145,7 +149,14 @@ const workLogFormValidators = {
   },
   unit: ({ unit }: WorkLogFormValues) => (unit.trim() ? null : 'Укажите единицу измерения'),
   executorFullName: ({ executorFullName }: WorkLogFormValues) => (
-    executorFullName.trim() ? null : 'Укажите исполнителя'
+    !executorFullName.trim()
+      ? 'Укажите исполнителя'
+      : executorFullName.trim().length > MAX_EXECUTOR_NAME_LENGTH
+        ? `Исполнитель не должен превышать ${MAX_EXECUTOR_NAME_LENGTH} символов`
+        : null
+  ),
+  notes: ({ notes }: WorkLogFormValues) => (
+    notes.trim().length > MAX_NOTES_LENGTH ? `Примечания не должны превышать ${MAX_NOTES_LENGTH} символов` : null
   ),
 } satisfies Partial<Record<keyof WorkLogFormValues, (values: WorkLogFormValues) => string | null>>;
 
@@ -208,6 +219,7 @@ export function WorkLogEntryForm({
   const [updateWorkLog, updateWorkLogState] = useWorkLogsUpdateMutation();
   const [createWorkType] = useWorkTypesCreateMutation();
   const { data: workTypes = [] } = useWorkTypesListQuery(undefined);
+  const users = useSelector(selectUsers);
   const [values, setValues] = useState(getInitialValues);
   const [baseValues, setBaseValues] = useState(getInitialValues);
   const [baseVersion, setBaseVersion] = useState<number | null>(null);
@@ -220,6 +232,7 @@ export function WorkLogEntryForm({
   const visibleErrors = validationAttempted ? errors : {};
   const isSaving = createWorkLogState.isLoading || updateWorkLogState.isLoading;
   const workTypeNameById = useMemo(() => new Map(workTypes.map((item) => [item.id, item.name])), [workTypes]);
+  const executorOptions = useMemo(() => users.map((user) => user.name), [users]);
   const conflictRows = useMemo(() => {
     if (!conflictRecord) return [];
 
@@ -406,16 +419,28 @@ export function WorkLogEntryForm({
             />
           </FormFieldSlot>
           <FormFieldSlot>
-            <TextInput
+            <Autocomplete
               error={visibleErrors.executorFullName}
               label="Исполнитель"
+              data={executorOptions}
               value={values.executorFullName}
               withAsterisk
-              onChange={(e) => setField('executorFullName', e.currentTarget.value)}
+              maxLength={MAX_EXECUTOR_NAME_LENGTH}
+              onChange={(value) => setField('executorFullName', value)}
+              onOptionSubmit={(value) => setField('executorFullName', value)}
             />
           </FormFieldSlot>
           <FormFieldSlot>
-            <TextInput label="Примечания" value={values.notes} onChange={(e) => setField('notes', e.currentTarget.value)} />
+            <Textarea
+              error={visibleErrors.notes}
+              label="Примечания"
+              value={values.notes}
+              minRows={2}
+              maxRows={2}
+              autosize={false}
+              maxLength={MAX_NOTES_LENGTH}
+              onChange={(e) => setField('notes', e.currentTarget.value)}
+            />
           </FormFieldSlot>
           <Button disabled={isSaveDisabled || Boolean(conflictRecord)} onClick={() => save()} loading={isSaving}>Сохранить</Button>
         </Stack>

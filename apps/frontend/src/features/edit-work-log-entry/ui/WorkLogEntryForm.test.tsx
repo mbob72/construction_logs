@@ -1,20 +1,25 @@
-import { MantineProvider } from '@mantine/core';
-import { fireEvent, render, waitFor } from '@testing-library/react';
+import { fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getTodayDateString } from '../../../shared/ui/CalendarDateInput';
 import { WorkLogEntryForm } from './WorkLogEntryForm';
+import { renderWithStore } from '../../../tests/test-utils';
 
 const createWorkLog = vi.fn();
 const updateWorkLog = vi.fn();
 const createWorkType = vi.fn();
 
-vi.mock('../../../shared/api/appApi', () => ({
-  useWorkLogsCreateMutation: () => [createWorkLog, { isLoading: false }],
-  useWorkLogsUpdateMutation: () => [updateWorkLog, { isLoading: false }],
-  useWorkTypesCreateMutation: () => [createWorkType, { isLoading: false }],
-  useWorkTypesListQuery: () => ({ data: [] }),
-}));
+vi.mock('../../../shared/api/appApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../shared/api/appApi')>();
+
+  return {
+    ...actual,
+    useWorkLogsCreateMutation: () => [createWorkLog, { isLoading: false }],
+    useWorkLogsUpdateMutation: () => [updateWorkLog, { isLoading: false }],
+    useWorkTypesCreateMutation: () => [createWorkType, { isLoading: false }],
+    useWorkTypesListQuery: () => ({ data: [] }),
+  };
+});
 
 vi.mock('@mantine/notifications', () => ({
   notifications: {
@@ -23,16 +28,23 @@ vi.mock('@mantine/notifications', () => ({
 }));
 
 function renderForm(props: Partial<Parameters<typeof WorkLogEntryForm>[0]> = {}) {
-  return render(
-    <MantineProvider>
-      <WorkLogEntryForm
-        opened={true}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-        onWorkTypeCreated={vi.fn()}
-        {...props}
-      />
-    </MantineProvider>,
+  return renderWithStore(
+    <WorkLogEntryForm
+      opened={true}
+      onClose={vi.fn()}
+      onSaved={vi.fn()}
+      onWorkTypeCreated={vi.fn()}
+      {...props}
+    />,
+    {
+      user: {
+        selectedUserId: 'user-1',
+        users: [
+          { id: 'user-1', name: 'Иван Петров', role: 'worker' },
+          { id: 'user-2', name: 'Сергей Иванов', role: 'brigadier' },
+        ],
+      },
+    },
   );
 }
 
@@ -75,8 +87,8 @@ describe('WorkLogEntryForm', () => {
     fireEvent.change(getByLabelText(/^Дата/), { target: { value: getTodayDateString() } });
     fireEvent.change(getByLabelText(/^Объём/), { target: { value: '1' } });
     fireEvent.change(getByLabelText(/^Единица измерения/), { target: { value: 'кг' } });
-    fireEvent.change(getByLabelText(/^Исполнитель/), { target: { value: 'Иван Петров' } });
-    await user.type(getByRole('combobox'), 'Бетон');
+    fireEvent.change(getByRole('combobox', { name: 'Исполнитель' }), { target: { value: 'Иван Петров' } });
+    await user.type(getByRole('textbox', { name: 'Тип работ' }), 'Бетон');
     await user.click(await findByText('Добавить «Бетон» в список'));
     await waitFor(() => expect(createWorkType).toHaveBeenCalledOnce());
 
@@ -103,13 +115,13 @@ describe('WorkLogEntryForm', () => {
     const previousDate = new Date();
     previousDate.setDate(previousDate.getDate() - 1);
 
-    await user.type(getByRole('combobox'), 'Бетон');
+    await user.type(getByRole('textbox', { name: 'Тип работ' }), 'Бетон');
     await user.click(await findByText('Добавить «Бетон» в список'));
     await waitFor(() => expect(createWorkType).toHaveBeenCalledOnce());
     fireEvent.change(getByLabelText(/^Дата/), { target: { value: getTodayDateString(previousDate) } });
     fireEvent.change(getByLabelText(/^Объём/), { target: { value: '5' } });
     fireEvent.change(getByLabelText(/^Единица измерения/), { target: { value: 'м3' } });
-    fireEvent.change(getByLabelText(/^Исполнитель/), { target: { value: 'Иван Петров' } });
+    fireEvent.change(getByRole('combobox', { name: 'Исполнитель' }), { target: { value: 'Иван Петров' } });
     fireEvent.change(getByLabelText('Примечания'), { target: { value: 'Готово' } });
     await user.click(getByRole('button', { name: 'Сохранить' }));
 
@@ -118,9 +130,20 @@ describe('WorkLogEntryForm', () => {
     expect(getByLabelText(/^Дата/)).toHaveValue(getTodayDateString());
     expect(getByLabelText(/^Объём/)).toHaveValue('1');
     expect(getByLabelText(/^Единица измерения/)).toHaveValue('кг');
-    expect(getByLabelText(/^Исполнитель/)).toHaveValue('');
+    expect(getByRole('combobox', { name: 'Исполнитель' })).toHaveValue('');
     expect(getByLabelText('Примечания')).toHaveValue('');
-    expect(getByRole('combobox')).toHaveValue('');
+    expect(getByRole('textbox', { name: 'Тип работ' })).toHaveValue('');
+  });
+
+  it('shows validation for executor and notes length limits', async () => {
+    const { getByLabelText, getByRole, getByText } = renderForm();
+
+    fireEvent.change(getByRole('combobox', { name: 'Исполнитель' }), { target: { value: 'А'.repeat(21) } });
+    fireEvent.change(getByLabelText('Примечания'), { target: { value: 'Б'.repeat(51) } });
+    fireEvent.click(getByRole('button', { name: 'Сохранить' }));
+
+    expect(getByText('Исполнитель не должен превышать 20 символов')).toBeInTheDocument();
+    expect(getByText('Примечания не должны превышать 50 символов')).toBeInTheDocument();
   });
 
   it('updates entry only after form values changed', async () => {
