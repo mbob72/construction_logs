@@ -3,6 +3,31 @@ import { throwAppError } from '../../common/errors/app-error';
 import { WorkLogsRepository } from './work-logs.repository';
 import { WorkTypesService } from '../work-types/work-types.service';
 
+type WorkLogEntryRecord = NonNullable<Awaited<ReturnType<WorkLogsRepository['findById']>>>;
+type WorkLogConflictDetails = NonNullable<Awaited<ReturnType<WorkLogsRepository['findConflictDetailsById']>>>;
+
+function mapWorkLogEntryRecord(record: WorkLogEntryRecord) {
+  return {
+    id: record.id,
+    workDate: record.workDate,
+    workTypeId: record.workTypeId,
+    volume: String(record.volume),
+    unit: record.unit,
+    executorFullName: record.executorFullName,
+    notes: record.notes,
+    version: record.version,
+    createdAt: record.createdAt.toISOString(),
+    updatedAt: record.updatedAt.toISOString(),
+  };
+}
+
+function mapWorkLogConflictDetails(details: WorkLogConflictDetails) {
+  return {
+    serverRecord: mapWorkLogEntryRecord(details.entry),
+    changedByUser: details.changedByUser,
+  };
+}
+
 @Injectable()
 export class WorkLogsService {
   constructor(
@@ -105,12 +130,18 @@ export class WorkLogsService {
     });
 
     if (!updated) {
-      const serverRecord = await this.repository.findById(input.id);
+      const conflictDetails = await this.repository.findConflictDetailsById(input.id);
+      const conflict = conflictDetails ? mapWorkLogConflictDetails(conflictDetails) : null;
       throwAppError({
         code: 'VERSION_CONFLICT',
         message: 'The record was changed by another user',
         trpcCode: 'CONFLICT',
-        data: { serverRecord },
+        data: {
+          attemptedVersion: input.version,
+          changedByUser: conflict?.changedByUser ?? null,
+          conflictVersion: conflict?.serverRecord.version ?? null,
+          serverRecord: conflict?.serverRecord ?? null,
+        },
       });
     }
 

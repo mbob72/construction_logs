@@ -18,9 +18,14 @@ export function throwAppError(args: {
   trpcCode?: TRPCError['code'];
   data?: Record<string, unknown>;
 }): never {
-  throw new TRPCError({
+  const error = new TRPCError({
     code: args.trpcCode ?? 'BAD_REQUEST',
     message: args.message,
     cause: new AppError(args.code, args.message, args.trpcCode, args.data),
-  });
+  }) as TRPCError & { appCode: AppErrorCode; appData: Record<string, unknown> | null };
+
+  error.appCode = args.code;
+  error.appData = args.data ?? null;
+
+  throw error;
 }

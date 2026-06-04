@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, gte, lte, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { DbClient, InjectDb } from '../../database/database.provider';
-import { journalState, workLogEntries, workTypes } from '../../database/schema';
+import { demoUsers, journalState, workLogEntries, workTypes } from '../../database/schema';
 
 type DbTransaction = Parameters<Parameters<DbClient['transaction']>[0]>[0];
 
@@ -16,6 +17,28 @@ export class WorkLogsRepository {
 
   async findById(id: string) {
     return this.db.query.workLogEntries.findFirst({ where: eq(workLogEntries.id, id) });
+  }
+
+  async findConflictDetailsById(id: string) {
+    const createdByUsers = alias(demoUsers, 'created_by_users');
+    const updatedByUsers = alias(demoUsers, 'updated_by_users');
+
+    const [found] = await this.db
+      .select({
+        entry: workLogEntries,
+        changedByUser: {
+          id: sql<string>`coalesce(${updatedByUsers.id}, ${createdByUsers.id})`,
+          fullName: sql<string>`coalesce(${updatedByUsers.fullName}, ${createdByUsers.fullName})`,
+          role: sql<string>`coalesce(${updatedByUsers.role}, ${createdByUsers.role})`,
+        },
+      })
+      .from(workLogEntries)
+      .innerJoin(createdByUsers, eq(workLogEntries.createdByUserId, createdByUsers.id))
+      .leftJoin(updatedByUsers, eq(workLogEntries.updatedByUserId, updatedByUsers.id))
+      .where(eq(workLogEntries.id, id))
+      .limit(1);
+
+    return found;
   }
 
   async createEntryAndIncrementRevision(input: {

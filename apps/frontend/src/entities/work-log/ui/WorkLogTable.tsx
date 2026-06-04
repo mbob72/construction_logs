@@ -8,6 +8,7 @@ import {
   FilterChangedEvent,
   GridState,
   ICellRendererParams,
+  RowDoubleClickedEvent,
   SortChangedEvent,
 } from 'ag-grid-community';
 import { useDispatch } from 'react-redux';
@@ -96,7 +97,7 @@ function AuditTimestampCell({ data }: ICellRendererParams<WorkLogEntry>) {
   return (
     <Group gap={8} h="100%" wrap="nowrap">
       <Badge color={isUpdated ? 'blue' : 'gray'} radius="sm" size="sm" variant="light">
-        {isUpdated ? 'Обновлено' : 'Создано'}
+        {isUpdated ? 'О' : 'С'}
       </Badge>
       <Text size="sm" style={{ fontVariantNumeric: 'tabular-nums' }}>
         {getAuditTimestamp(data)}
@@ -367,9 +368,10 @@ type WorkLogTableProps = {
   filters: WorkLogFilters;
   items: WorkLogEntry[];
   onFiltersChange: (filters: WorkLogFilters) => void;
+  onEditEntry: (entry: WorkLogEntry) => void;
 };
 
-export const WorkLogTable = memo(function WorkLogTable({ filters, items, onFiltersChange }: WorkLogTableProps) {
+export const WorkLogTable = memo(function WorkLogTable({ filters, items, onFiltersChange, onEditEntry }: WorkLogTableProps) {
   const dispatch = useDispatch();
   const initialGridState = useMemo(() => getInitialGridState(filters), [filters]);
   const cols: ColDef[] = useMemo(() => [
@@ -377,21 +379,23 @@ export const WorkLogTable = memo(function WorkLogTable({ filters, items, onFilte
       headerName: 'Дата',
       field: WORK_DATE_FIELD,
       filter: WorkDateFilter,
-      flex: 0.7,
-      minWidth: 105,
+      flex: 0.55,
+      minWidth: 100,
+      maxWidth: 100,
       sort: filters.sort === 'workDate.asc' ? 'asc' : 'desc',
       sortable: true,
       sortingOrder: ['desc', 'asc'],
     },
-    { headerName: 'Тип работ', valueGetter: (p) => p.data?.workType?.name ?? '', cellRenderer: TwoLineCell, flex: 1.5, minWidth: 220 },
-    { headerName: 'Количество', field: 'volume', cellRenderer: QuantityCell, flex: 0.7, minWidth: 180 },
+    { headerName: 'Тип работ', valueGetter: (p) => p.data?.workType?.name ?? '', cellRenderer: TwoLineCell, flex: 1.5, minWidth: 250 },
+    { headerName: 'Количество', field: 'volume', cellRenderer: QuantityCell, flex: 0.5, minWidth: 180 },
     { headerName: 'Исполнитель', field: 'executorFullName' },
-    { headerName: 'Примечания', field: 'notes', cellRenderer: TwoLineCell },
+    { headerName: 'Примечания', field: 'notes', cellRenderer: TwoLineCell, minWidth: 150 },
     {
       headerName: 'Создано/обновлено',
       valueGetter: (p) => getAuditTimestamp(p.data),
       cellRenderer: AuditTimestampCell,
-      minWidth: 230,
+      flex: 1.25,
+      minWidth: 280,
     },
   ], [filters.sort]);
 
@@ -405,6 +409,12 @@ export const WorkLogTable = memo(function WorkLogTable({ filters, items, onFilte
 
     if (!isSameFilters(filters, nextFilters)) {
       onFiltersChange(nextFilters);
+    }
+  };
+
+  const editRow = (event: RowDoubleClickedEvent<WorkLogEntry>) => {
+    if (event.data) {
+      onEditEntry(event.data);
     }
   };
 
@@ -422,6 +432,7 @@ export const WorkLogTable = memo(function WorkLogTable({ filters, items, onFilte
           rowHeight={TWO_LINE_ROW_HEIGHT}
           rowSelection="multiple"
           onFilterChanged={emitServerFilters}
+          onRowDoubleClicked={editRow}
           onSelectionChanged={(e) => dispatch(setSelectedRowIds(e.api.getSelectedRows().map((r) => r.id)))}
           onSortChanged={emitServerFilters}
         />

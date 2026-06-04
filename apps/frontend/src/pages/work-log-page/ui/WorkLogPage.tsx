@@ -3,7 +3,7 @@ import { memo, useCallback, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { RootState } from '../../../app/store/rootReducer';
 import { resetToFirstPage, setFilters, setPage } from '../../../entities/work-log/model/workLogSlice';
-import { WorkLogFilters } from '../../../entities/work-log/model/types';
+import { WorkLogEntry, WorkLogFilters } from '../../../entities/work-log/model/types';
 import { WorkLogTable } from '../../../entities/work-log/ui/WorkLogTable';
 import { RefreshWorkLogButton } from '../../../features/refresh-work-log/ui/RefreshWorkLogButton';
 import { WorkLogEntryForm } from '../../../features/edit-work-log-entry/ui/WorkLogEntryForm';
@@ -39,6 +39,7 @@ export function WorkLogPage() {
   const selectedUserId = useSelector((s: RootState) => s.user.selectedUserId);
   const state = useSelector((s: RootState) => s.workLog);
   const [formOpened, setFormOpened] = useState(false);
+  const [editingEntry, setEditingEntry] = useState<WorkLogEntry | null>(null);
   const listInput = useMemo(
     () => ({ page: state.page, pageSize: state.pageSize, ...state.filters }),
     [state.filters, state.page, state.pageSize],
@@ -64,6 +65,21 @@ export function WorkLogPage() {
     dispatch(setFilters(filters));
   }, [dispatch]);
 
+  const openCreateForm = () => {
+    setEditingEntry(null);
+    setFormOpened(true);
+  };
+
+  const openEditForm = useCallback((entry: WorkLogEntry) => {
+    setEditingEntry(entry);
+    setFormOpened(true);
+  }, []);
+
+  const closeForm = () => {
+    setFormOpened(false);
+    setEditingEntry(null);
+  };
+
   const workLogItems = workLogsQuery.data?.items ?? [];
   const total = workLogsQuery.data?.total ?? 0;
   const pageCount = useMemo(() => Math.max(1, Math.ceil(total / state.pageSize)), [total, state.pageSize]);
@@ -80,22 +96,26 @@ export function WorkLogPage() {
           selectedUserId={selectedUserId}
           onRefresh={reload}
         />
-        <Button onClick={() => setFormOpened(true)}>Новая запись</Button>
+        <Button onClick={openCreateForm}>Новая запись</Button>
       </Group>
       {error ? <Alert color="red">{getErrorMessage(error)}</Alert> : null}
       <WorkLogTable
         filters={state.filters}
         items={workLogItems}
         onFiltersChange={changeFilters}
+        onEditEntry={openEditForm}
       />
       <Group justify="center" style={{ marginTop: -12, position: 'relative', zIndex: 2 }}>
         <Pagination total={pageCount} value={state.page} onChange={(p) => dispatch(setPage(p))} />
       </Group>
       <WorkLogEntryForm
         opened={formOpened}
-        onClose={() => setFormOpened(false)}
-        onSaved={() => {
-          dispatch(resetToFirstPage());
+        entry={editingEntry}
+        onClose={closeForm}
+        onSaved={(mode) => {
+          if (mode === 'create') {
+            dispatch(resetToFirstPage());
+          }
           void workLogsQuery.refetch();
         }}
         onWorkTypeCreated={() => {

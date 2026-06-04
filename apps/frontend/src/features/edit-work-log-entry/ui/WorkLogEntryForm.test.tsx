@@ -6,10 +6,12 @@ import { getTodayDateString } from '../../../shared/ui/CalendarDateInput';
 import { WorkLogEntryForm } from './WorkLogEntryForm';
 
 const createWorkLog = vi.fn();
+const updateWorkLog = vi.fn();
 const createWorkType = vi.fn();
 
 vi.mock('../../../shared/api/appApi', () => ({
   useWorkLogsCreateMutation: () => [createWorkLog, { isLoading: false }],
+  useWorkLogsUpdateMutation: () => [updateWorkLog, { isLoading: false }],
   useWorkTypesCreateMutation: () => [createWorkType, { isLoading: false }],
   useWorkTypesListQuery: () => ({ data: [] }),
 }));
@@ -20,7 +22,7 @@ vi.mock('@mantine/notifications', () => ({
   },
 }));
 
-function renderForm() {
+function renderForm(props: Partial<Parameters<typeof WorkLogEntryForm>[0]> = {}) {
   return render(
     <MantineProvider>
       <WorkLogEntryForm
@@ -28,6 +30,7 @@ function renderForm() {
         onClose={vi.fn()}
         onSaved={vi.fn()}
         onWorkTypeCreated={vi.fn()}
+        {...props}
       />
     </MantineProvider>,
   );
@@ -37,6 +40,7 @@ describe('WorkLogEntryForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     createWorkLog.mockReturnValue({ unwrap: vi.fn().mockResolvedValue({ id: 'entry-1' }) });
+    updateWorkLog.mockReturnValue({ unwrap: vi.fn().mockResolvedValue({ id: 'entry-1' }) });
     createWorkType.mockReturnValue({
       unwrap: vi.fn().mockResolvedValue({ id: 'work-type-1', name: 'Бетон', defaultUnit: 'кг', isActive: true }),
     });
@@ -117,5 +121,100 @@ describe('WorkLogEntryForm', () => {
     expect(getByLabelText(/^Исполнитель/)).toHaveValue('');
     expect(getByLabelText('Примечания')).toHaveValue('');
     expect(getByRole('combobox')).toHaveValue('');
+  });
+
+  it('updates entry only after form values changed', async () => {
+    const user = userEvent.setup();
+    const entry = {
+      id: 'entry-1',
+      workDate: getTodayDateString(),
+      workType: { id: 'work-type-1', name: 'Бетон' },
+      volume: '5',
+      unit: 'м3',
+      executorFullName: 'Иван Петров',
+      notes: 'Готово',
+      version: 3,
+      createdAt: '2026-06-03T00:00:00.000Z',
+      updatedAt: '2026-06-03T00:00:00.000Z',
+    };
+    const { getByLabelText, getByRole } = renderForm({ entry });
+    const saveButton = getByRole('button', { name: 'Сохранить' });
+
+    expect(saveButton).toBeDisabled();
+
+    fireEvent.change(getByLabelText(/^Объём/), { target: { value: '6' } });
+
+    expect(saveButton).not.toBeDisabled();
+
+    await user.click(saveButton);
+
+    await waitFor(() => expect(updateWorkLog).toHaveBeenCalledOnce());
+    expect(updateWorkLog).toHaveBeenCalledWith(expect.objectContaining({ id: 'entry-1', version: 3, volume: '6' }));
+  });
+
+  it('shows conflict diff and retries update with server version', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const onSaved = vi.fn();
+    const conflictError = {
+      shape: {
+        data: {
+          appCode: 'VERSION_CONFLICT',
+          appData: {
+            attemptedVersion: 3,
+            changedByUser: { id: 'user-2', fullName: 'Сергей Иванов', role: 'brigadier' },
+            conflictVersion: 4,
+            serverRecord: {
+              id: 'entry-1',
+              workDate: getTodayDateString(),
+              workTypeId: 'work-type-1',
+              volume: '7',
+              unit: 'м3',
+              executorFullName: 'Серверный пользователь',
+              notes: 'Серверная версия',
+              version: 4,
+              createdAt: '2026-06-03T00:00:00.000Z',
+              updatedAt: '2026-06-04T00:00:00.000Z',
+            },
+          },
+        },
+      },
+    };
+    const unwrap = vi.fn().mockRejectedValueOnce(conflictError).mockResolvedValueOnce({ id: 'entry-1' });
+    updateWorkLog.mockReturnValue({ unwrap });
+
+    const entry = {
+      id: 'entry-1',
+      workDate: getTodayDateString(),
+      workType: { id: 'work-type-1', name: 'Бетон' },
+      volume: '5',
+      unit: 'м3',
+      executorFullName: 'Иван Петров',
+      notes: 'Старая версия',
+      version: 3,
+      createdAt: '2026-06-03T00:00:00.000Z',
+      updatedAt: '2026-06-03T00:00:00.000Z',
+    };
+    const { findByText, getAllByRole, getByLabelText, getByRole, getByText } = renderForm({ entry, onClose, onSaved });
+
+    fireEvent.change(getByLabelText(/^Объём/), { target: { value: '6' } });
+    await user.click(getByRole('button', { name: 'Сохранить' }));
+
+    expect(await findByText('Конфликт версий: на сервере версия 4')).toBeInTheDocument();
+    expect(getByText('Редактировать запись журнала')).toBeInTheDocument();
+    expect(getAllByRole('dialog')).toHaveLength(2);
+    expect(getByText('Текущую версию сделал: Сергей Иванов')).toBeInTheDocument();
+    expect(getByText('Ваш вариант')).toBeInTheDocument();
+    expect(getByText('Сервер')).toBeInTheDocument();
+    expect(getByText('6')).toBeInTheDocument();
+    expect(getByText('7')).toBeInTheDocument();
+    expect(onSaved).not.toHaveBeenCalled();
+
+    await user.click(getByRole('button', { name: 'Сохранить поверх' }));
+
+    await waitFor(() => expect(updateWorkLog).toHaveBeenCalledTimes(2));
+    expect(updateWorkLog).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'entry-1', version: 4, volume: '6' }));
+    expect(onSaved).toHaveBeenCalledWith('update');
+    expect(onClose).toHaveBeenCalledOnce();
   });
 });

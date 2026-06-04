@@ -5,6 +5,7 @@ describe('WorkLogsService', () => {
     list: jest.fn(),
     getJournalRevision: jest.fn(),
     findById: jest.fn(),
+    findConflictDetailsById: jest.fn(),
     createEntryAndIncrementRevision: jest.fn(),
     updateEntryWithVersionAndIncrementRevision: jest.fn(),
     deleteEntryAndIncrementRevision: jest.fn(),
@@ -20,6 +21,7 @@ describe('WorkLogsService', () => {
     jest.clearAllMocks();
     repository.list.mockResolvedValue({ items: [], total: 0 });
     repository.getJournalRevision.mockResolvedValue('1');
+    repository.findConflictDetailsById.mockResolvedValue(undefined);
     repository.createEntryAndIncrementRevision.mockResolvedValue({ id: 'created', volume: '1.000' });
     repository.updateEntryWithVersionAndIncrementRevision.mockResolvedValue({ id: '1', version: 2 });
     repository.deleteEntryAndIncrementRevision.mockResolvedValue({ id: 'deleted' });
@@ -118,11 +120,40 @@ describe('WorkLogsService', () => {
   });
 
   it('throws VERSION_CONFLICT on version mismatch', async () => {
-    repository.findById.mockResolvedValue({ id: '1', version: 1 });
+    const entry = {
+      id: '1',
+      workDate: '2026-06-03',
+      workTypeId: 'work-type-1',
+      volume: '5.000',
+      unit: 'м3',
+      executorFullName: 'Server User',
+      notes: 'Server notes',
+      version: 2,
+      createdAt: new Date('2026-06-03T00:00:00.000Z'),
+      updatedAt: new Date('2026-06-04T00:00:00.000Z'),
+    };
+    repository.findById.mockResolvedValue(entry);
+    repository.findConflictDetailsById.mockResolvedValue({
+      entry,
+      changedByUser: { id: 'u2', fullName: 'Сергей Иванов', role: 'brigadier' },
+    });
     repository.updateEntryWithVersionAndIncrementRevision.mockResolvedValue(null);
-    await expect(service.update({ id: '1', version: 99, currentUserId: 'u1' })).rejects.toMatchObject({
+    await expect(service.update({ id: '1', version: 1, currentUserId: 'u1' })).rejects.toMatchObject({
       code: 'CONFLICT',
-      cause: { code: 'VERSION_CONFLICT' },
+      cause: {
+        code: 'VERSION_CONFLICT',
+        data: {
+          attemptedVersion: 1,
+          changedByUser: { id: 'u2', fullName: 'Сергей Иванов', role: 'brigadier' },
+          conflictVersion: 2,
+          serverRecord: expect.objectContaining({
+            id: '1',
+            workTypeId: 'work-type-1',
+            version: 2,
+            updatedAt: '2026-06-04T00:00:00.000Z',
+          }),
+        },
+      },
     });
   });
 

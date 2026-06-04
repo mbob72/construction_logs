@@ -41,6 +41,15 @@ export const appApi = createApi({
         }
       },
     }),
+    workLogsUpdate: builder.mutation<RouterOutputs['workLogs']['update'], RouterInputs['workLogs']['update']>({
+      queryFn: async (input) => {
+        try {
+          return { data: await trpcClient.workLogs.update.mutate(input) };
+        } catch (error) {
+          return { error: error as Error };
+        }
+      },
+    }),
     workTypesList: builder.query<RouterOutputs['workTypes']['list'], RouterInputs['workTypes']['list']>({
       queryFn: async (input) => {
         try {
@@ -67,6 +76,7 @@ export const {
   useWorkLogsListQuery,
   useWorkLogsStatusQuery,
   useWorkLogsCreateMutation,
+  useWorkLogsUpdateMutation,
   useWorkTypesListQuery,
   useWorkTypesCreateMutation,
 } = appApi;
